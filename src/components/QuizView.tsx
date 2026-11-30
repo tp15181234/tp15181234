@@ -378,12 +378,13 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 <div className="relative">
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     max={3}
                     value={grade}
                     onChange={(e) => setGrade(e.target.value)}
                     placeholder="1"
-                    className="w-full text-sm px-3 py-2.5 min-h-[44px] bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 pr-8 font-mono"
+                    className="w-full text-sm px-3 py-2.5 min-h-[44px] bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 pr-10 font-mono"
                   />
                   <span className="absolute right-2.5 top-3 text-xs text-slate-400">학년</span>
                 </div>
@@ -396,12 +397,13 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 <div className="relative">
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     max={20}
                     value={classNum}
                     onChange={(e) => setClassNum(e.target.value)}
                     placeholder="5"
-                    className="w-full text-sm px-3 py-2.5 min-h-[44px] bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 pr-8 font-mono text-slate-900"
+                    className="w-full text-sm px-3 py-2.5 min-h-[44px] bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 pr-9 font-mono text-slate-900"
                   />
                   <span className="absolute right-2.5 top-3 text-xs text-slate-400">반</span>
                 </div>
@@ -414,12 +416,13 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 <div className="relative">
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     max={50}
                     value={studentNumber}
                     onChange={(e) => setStudentNumber(e.target.value)}
                     placeholder="예: 15"
-                    className="w-full text-sm px-3 py-2.5 min-h-[44px] bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 pr-8 font-mono"
+                    className="w-full text-sm px-3 py-2.5 min-h-[44px] bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 pr-9 font-mono"
                   />
                   <span className="absolute right-2.5 top-3 text-xs text-slate-400">번</span>
                 </div>
@@ -515,8 +518,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
     <div className="max-w-5xl mx-auto space-y-4 sm:space-y-6">
       {/* Top Banner & Filters */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
-          <div>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <span className="text-xs font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
                 {mode === 'exam' ? '1학년 5반 기말 실전 모의고사' : '단원별 집중 문제풀이'}
@@ -534,7 +537,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
           {/* Mode Controls */}
           {mode === 'exam' ? (
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
               <div className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-50 text-blue-900 text-xs font-mono font-bold border border-blue-200 min-h-[38px]">
                 <Clock className="w-3.5 h-3.5 text-blue-600" />
                 <span>남은 시간: {formatTime(secondsLeft)}</span>
@@ -564,13 +567,13 @@ export const QuizView: React.FC<QuizViewProps> = ({
               )}
             </div>
           ) : (
-            /* Topic filter tabs */
-            <div className="flex items-center gap-1 overflow-x-auto py-1 scrollbar-none">
+            /* Topic filter tabs - min-w-0 prevents flex overflow on tablet/phone */
+            <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none min-w-0 w-full lg:w-auto lg:max-w-[60%]">
               {topicsList.map((t) => (
                 <button
                   key={t.value}
                   onClick={() => onFilterTopic && onFilterTopic(t.value)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-colors min-h-[36px] ${
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 transition-colors min-h-[36px] ${
                     selectedTopicFilter === t.value
                       ? 'bg-blue-600 text-white font-semibold shadow-xs'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -816,8 +819,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
             </span>
           </div>
 
-          {/* OMR Grid of buttons - Touch friendly */}
-          <div className="grid grid-cols-5 gap-1.5 sm:gap-2 max-h-[300px] overflow-y-auto p-1">
+          {/* OMR Grid of buttons - Phone 5 cols, Tablet 8-10 cols, Desktop sidebar 5 cols */}
+          <div className="grid grid-cols-5 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-5 gap-1.5 sm:gap-2 max-h-[300px] overflow-y-auto p-1">
             {activeQuestions.map((q, idx) => {
               const isCurrent = idx === currentIndex;
               const hasAnswered = userAnswers[q.id] !== undefined;

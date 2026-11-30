@@ -342,8 +342,8 @@ export const FlowchartLab: React.FC = () => {
     <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
       {/* Header Info */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
-          <div>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
+          <div className="min-w-0">
             <h2 className="text-lg sm:text-xl font-bold text-slate-900">
               순서도(Flowchart) 표준 도형 & 알고리즘 시뮬레이터
             </h2>
@@ -507,7 +507,7 @@ export const FlowchartLab: React.FC = () => {
           </div>
 
           {/* Stepper Controls */}
-          <div className="flex items-center justify-between pt-4 mt-5 sm:mt-6 border-t border-slate-100 gap-2">
+          <div className="flex flex-wrap items-center justify-between pt-4 mt-5 sm:mt-6 border-t border-slate-100 gap-2">
             <button
               onClick={handleReset}
               className="px-3 sm:px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 rounded-lg flex items-center gap-1.5 min-h-[42px]"
@@ -516,18 +516,18 @@ export const FlowchartLab: React.FC = () => {
               <span>처음으로</span>
             </button>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
               <button
                 onClick={handlePrev}
                 disabled={currentStepIdx === 0}
-                className="px-3.5 sm:px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg disabled:opacity-40 hover:bg-slate-50 min-h-[42px]"
+                className="px-3 sm:px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg disabled:opacity-40 hover:bg-slate-50 min-h-[42px]"
               >
                 이전 단계
               </button>
               <button
                 onClick={handleNext}
                 disabled={currentStepIdx === currentExample.steps.length - 1}
-                className="px-4 sm:px-5 py-2 text-xs font-bold text-white bg-blue-600 rounded-lg disabled:opacity-40 hover:bg-blue-700 flex items-center gap-1.5 shadow-xs min-h-[42px]"
+                className="px-3.5 sm:px-5 py-2 text-xs font-bold text-white bg-blue-600 rounded-lg disabled:opacity-40 hover:bg-blue-700 flex items-center gap-1.5 shadow-xs min-h-[42px]"
               >
                 <span>다음 단계</span>
                 <ArrowRight className="w-3.5 h-3.5" />

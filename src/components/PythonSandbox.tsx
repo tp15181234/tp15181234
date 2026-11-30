@@ -67,27 +67,34 @@ print("발사! 🚀")
 ];
 
 export const PythonSandbox: React.FC = () => {
+  const parseInputLines = (raw: string) =>
+    raw
+      .split('\n')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
   const [selectedTemplate, setSelectedTemplate] = useState(0);
   const [code, setCode] = useState(CODE_TEMPLATES[0].code);
   const [inputs, setInputs] = useState<string>('10\n20');
-  const [result, setResult] = useState<RunResult | null>(() => executeEducationalPython(CODE_TEMPLATES[0].code));
+  const [result, setResult] = useState<RunResult | null>(() =>
+    executeEducationalPython(CODE_TEMPLATES[0].code, ['10', '20'])
+  );
 
   const handleSelectTemplate = (idx: number) => {
     setSelectedTemplate(idx);
     setCode(CODE_TEMPLATES[idx].code);
-    const runRes = executeEducationalPython(CODE_TEMPLATES[idx].code);
+    const runRes = executeEducationalPython(CODE_TEMPLATES[idx].code, parseInputLines(inputs));
     setResult(runRes);
   };
 
   const handleRun = () => {
-    const inputArr = inputs.split('\n').map((s) => s.trim()).filter(Boolean);
-    const runRes = executeEducationalPython(code, inputArr);
+    const runRes = executeEducationalPython(code, parseInputLines(inputs));
     setResult(runRes);
   };
 
   const handleReset = () => {
     setCode(CODE_TEMPLATES[selectedTemplate].code);
-    const runRes = executeEducationalPython(CODE_TEMPLATES[selectedTemplate].code);
+    const runRes = executeEducationalPython(CODE_TEMPLATES[selectedTemplate].code, parseInputLines(inputs));
     setResult(runRes);
   };
 
@@ -95,8 +102,8 @@ export const PythonSandbox: React.FC = () => {
     <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
       {/* Header */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
-          <div>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
+          <div className="min-w-0">
             <h2 className="text-lg sm:text-xl font-bold text-slate-900">
               파이썬 인터랙티브 샌드박스 (Python Playground)
             </h2>
@@ -130,7 +137,7 @@ export const PythonSandbox: React.FC = () => {
       {/* Editor & Console Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         {/* Left: Code Editor (7 cols) */}
-        <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between min-w-0">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
               <div className="flex items-center gap-2">
@@ -157,12 +164,12 @@ export const PythonSandbox: React.FC = () => {
               <label className="text-[11px] font-bold text-slate-700 block mb-1">
                 가상 input() 입력값 (줄바꿈으로 여러 입력 구분):
               </label>
-              <input
-                type="text"
+              <textarea
+                rows={2}
                 value={inputs}
                 onChange={(e) => setInputs(e.target.value)}
-                placeholder="예: 10 또는 hello"
-                className="w-full text-xs font-mono px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 min-h-[38px]"
+                placeholder={'10\n20'}
+                className="w-full text-xs font-mono px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 resize-y"
               />
             </div>
           </div>
@@ -187,9 +194,9 @@ export const PythonSandbox: React.FC = () => {
         </div>
 
         {/* Right: Virtual Console & Variable Inspector (5 cols) */}
-        <div className="lg:col-span-5 space-y-3 sm:space-y-4">
+        <div className="lg:col-span-5 space-y-3 sm:space-y-4 min-w-0">
           {/* Terminal Console */}
-          <div className="bg-slate-950 rounded-xl p-5 border border-slate-800 text-slate-200 shadow-xs">
+          <div className="bg-slate-950 rounded-xl p-4 sm:p-5 border border-slate-800 text-slate-200 shadow-xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800 text-xs text-slate-400">
               <div className="flex items-center gap-2">
                 <Terminal className="w-3.5 h-3.5 text-emerald-400" />
@@ -200,11 +207,11 @@ export const PythonSandbox: React.FC = () => {
 
             <div className="mt-3 font-mono text-xs min-h-[140px] max-h-[220px] overflow-y-auto leading-relaxed">
               {result?.hasError ? (
-                <div className="text-red-400 bg-red-950/40 p-3 rounded border border-red-800 whitespace-pre-wrap">
+                <div className="text-red-400 bg-red-950/40 p-3 rounded border border-red-800 whitespace-pre-wrap break-words">
                   ⚠️ {result.errorMessage}
                 </div>
               ) : (
-                <pre className="text-slate-200 font-mono text-xs whitespace-pre-wrap font-inherit">
+                <pre className="text-slate-200 font-mono text-xs whitespace-pre-wrap break-words font-inherit">
                   {result?.output}
                 </pre>
               )}

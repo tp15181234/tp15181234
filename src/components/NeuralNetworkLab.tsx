@@ -155,28 +155,28 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
             </p>
           </div>
 
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
+          <div className="grid grid-cols-2 md:flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-full md:w-auto shrink-0">
             <button
               onClick={() => setActiveTab('concepts')}
-              className={`px-3 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 min-h-[36px] ${
+              className={`px-2.5 sm:px-3 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 min-h-[38px] whitespace-nowrap ${
                 activeTab === 'concepts'
                   ? 'bg-white text-violet-700 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" />
-              <span>구조 · 원리 · 핵심 개념</span>
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span>구조 · 핵심 개념</span>
             </button>
             <button
               onClick={() => setActiveTab('speedQuiz')}
-              className={`px-3 py-2 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 min-h-[36px] ${
+              className={`px-2.5 sm:px-3 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 min-h-[38px] whitespace-nowrap ${
                 activeTab === 'speedQuiz'
                   ? 'bg-white text-amber-600 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Zap className="w-3.5 h-3.5" />
-              <span>1초 개념 판별 퀴즈</span>
+              <Zap className="w-3.5 h-3.5 shrink-0" />
+              <span>1초 판별 퀴즈</span>
             </button>
           </div>
         </div>
@@ -238,8 +238,11 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
             </div>
 
             {/* Visual Layer Diagram */}
-            <div className="p-4 sm:p-6 rounded-xl bg-slate-50 border border-slate-200 overflow-x-auto">
-              <div className="flex items-center justify-between gap-4 min-w-[460px] max-w-3xl mx-auto">
+            <div className="p-3 sm:p-6 rounded-xl bg-slate-50 border border-slate-200 overflow-x-auto">
+              <div className="sm:hidden text-[10px] text-slate-400 text-center mb-2">
+                ← 화면이 좁으면 좌우로 밀어서 신경망 전체 구조를 확인하세요 →
+              </div>
+              <div className="flex items-center justify-between gap-2.5 sm:gap-4 min-w-[400px] max-w-3xl mx-auto">
                 {/* Input Layer */}
                 <div className="flex flex-col items-center gap-2 shrink-0">
                   <span className="px-2.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px] font-bold">
@@ -373,11 +376,11 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
                   2. 퍼셉트론 직접 계산 체험기 (입력 × 가중치 → 활성화 함수 → 출력)
                 </h3>
               </div>
-              <div className="flex items-center gap-1.5 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="text-slate-500 font-medium">활성화 함수:</span>
                 <button
                   onClick={() => setActivationMode('step')}
-                  className={`px-2.5 py-1 rounded-md font-bold border ${
+                  className={`px-2.5 py-1.5 rounded-md font-bold border min-h-[34px] ${
                     activationMode === 'step'
                       ? 'bg-cyan-600 text-white border-cyan-700'
                       : 'bg-slate-50 text-slate-700 border-slate-200'
@@ -387,7 +390,7 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
                 </button>
                 <button
                   onClick={() => setActivationMode('relu')}
-                  className={`px-2.5 py-1 rounded-md font-bold border ${
+                  className={`px-2.5 py-1.5 rounded-md font-bold border min-h-[34px] ${
                     activationMode === 'relu'
                       ? 'bg-cyan-600 text-white border-cyan-700'
                       : 'bg-slate-50 text-slate-700 border-slate-200'
@@ -559,7 +562,7 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
                 개념 정리를 마쳤다면 1초 판별 퀴즈 또는 단원별 문제집으로 실전 감각을 확인하세요.
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 onClick={() => setActiveTab('speedQuiz')}
                 className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg transition-colors whitespace-nowrap min-h-[38px]"

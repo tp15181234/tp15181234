@@ -8,8 +8,8 @@ export const CheatSheet: React.FC = () => {
     <div className="max-w-5xl mx-auto space-y-4 sm:space-y-6">
       {/* Header */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
-          <div>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
+          <div className="min-w-0">
             <h2 className="text-lg sm:text-xl font-bold text-slate-900">
               정보 교과 기말고사 벼락치기 핵심 요점정리
             </h2>
@@ -18,7 +18,7 @@ export const CheatSheet: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg overflow-x-auto scrollbar-none min-w-0 w-full lg:w-auto shrink-0">
             {[
               { id: 'all', label: '전체 보기' },
               { id: 'flowchart', label: '순서도 도형' },
@@ -31,7 +31,7 @@ export const CheatSheet: React.FC = () => {
               <button
                 key={sec.id}
                 onClick={() => setActiveSection(sec.id as any)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap transition-colors min-h-[34px] ${
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 transition-colors min-h-[36px] ${
                   activeSection === sec.id
                     ? 'bg-white text-blue-600 font-bold shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -143,10 +143,10 @@ export const CheatSheet: React.FC = () => {
 
       {/* Section 2: 실생활 모델링 */}
       {(activeSection === 'all' || activeSection === 'modeling') && (
-        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-4">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
             <BookOpen className="w-4 h-4 text-emerald-600" />
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-sm sm:text-base font-bold text-slate-900">
               2. 실생활 문제 모델링 : [입력 / 출력 / 조건 / 변수] 구분 기준
             </h3>
           </div>
@@ -185,10 +185,10 @@ export const CheatSheet: React.FC = () => {
 
       {/* Section 3: 파이썬 필수 문법 및 시험 함정 */}
       {(activeSection === 'all' || activeSection === 'python') && (
-        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-4">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
             <Code className="w-4 h-4 text-indigo-600" />
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-sm sm:text-base font-bold text-slate-900">
               3. 파이썬 프로그래밍 시험 단골 출제 함정 총정리
             </h3>
           </div>

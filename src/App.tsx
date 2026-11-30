@@ -12,7 +12,7 @@ import { PrintExamModal } from './components/PrintExamModal';
 import { AccessLock, StudentAuthInfo } from './components/AccessLock';
 import { TeacherDashboard } from './components/TeacherDashboard';
 import { GoogleAuthModal, GoogleUser, TEACHER_EMAIL } from './components/GoogleAuthModal';
-import { auth, subscribeSubmissions } from './firebase';
+import { auth, subscribeSubmissions, subscribeAlerts } from './firebase';
 import { INITIAL_QUESTIONS } from './data/questionBank';
 import { TopicType } from './types/quiz';
 import { BookOpen, Layers, Lock, Cpu, Network } from 'lucide-react';
@@ -73,18 +73,20 @@ export default function App() {
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [isTeacherModalOpen, setIsTeacherModalOpen] = useState(false);
   const [submissionCount, setSubmissionCount] = useState(0);
+  const [alertCount, setAlertCount] = useState(0);
 
-  // Real-time Cloud Firestore submission count strictly for authenticated teacher
+  // Real-time Cloud Firestore submission & entry alert counts strictly for authenticated teacher
   useEffect(() => {
     if (!isUnlocked || !isTeacher || !isAuthReady) {
       setSubmissionCount(0);
+      setAlertCount(0);
       if (!isTeacher) {
         setIsTeacherModalOpen(false);
       }
       return;
     }
 
-    const unsubscribe = subscribeSubmissions(
+    const unsubscribeSubs = subscribeSubmissions(
       (list) => {
         setSubmissionCount(list.length);
       },
@@ -93,7 +95,19 @@ export default function App() {
       }
     );
 
-    return () => unsubscribe();
+    const unsubscribeAlerts = subscribeAlerts(
+      (list) => {
+        setAlertCount(list.length);
+      },
+      (err) => {
+        console.warn('Alert count listener note:', err.message);
+      }
+    );
+
+    return () => {
+      unsubscribeSubs();
+      unsubscribeAlerts();
+    };
   }, [isUnlocked, isTeacher, isAuthReady]);
 
   const handleLogin = (user: GoogleUser) => {
@@ -152,15 +166,16 @@ export default function App() {
         onOpenAuth={() => setIsAuthModalOpen(true)}
         onLogout={handleLogout}
         submissionCount={submissionCount}
+        alertCount={alertCount}
       />
 
       {/* Main Content Viewport */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6 overflow-x-hidden">
         {/* Hero Banner Area for 1학년 5반 (그림 없이 깔끔한 디자인) */}
         {currentTab === 'exam' && (
-          <div className="rounded-2xl bg-slate-900 text-white border border-slate-800 p-5 sm:p-8 lg:p-10 shadow-md space-y-5 sm:space-y-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-2">
+          <div className="rounded-2xl bg-slate-900 text-white border border-slate-800 p-4 sm:p-6 lg:p-10 shadow-md space-y-5 sm:space-y-6">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-2 min-w-0">
                 {/* Clean unboxed metadata with dot separators */}
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-blue-400 font-medium">
                   <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-semibold border border-blue-400/30">
@@ -181,43 +196,43 @@ export default function App() {
                 </p>
               </div>
 
-              {/* Action buttons - full-width friendly on mobile */}
+              {/* Action buttons - balanced on phone (col-span-2 for 5th) and tablet */}
               <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
                 <button
                   onClick={() => setCurrentTab('topics')}
-                  className="px-3.5 py-2.5 text-xs font-semibold text-slate-900 bg-white rounded-lg hover:bg-slate-100 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[40px]"
+                  className="px-3.5 py-2.5 text-xs font-semibold text-slate-900 bg-white rounded-lg hover:bg-slate-100 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[42px]"
                 >
-                  <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+                  <BookOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                   <span>단원별 문제 풀기</span>
                 </button>
 
                 <button
                   onClick={() => setCurrentTab('ann')}
-                  className="px-3.5 py-2.5 text-xs font-semibold text-white bg-violet-600 rounded-lg hover:bg-violet-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[40px]"
+                  className="px-3.5 py-2.5 text-xs font-semibold text-white bg-violet-600 rounded-lg hover:bg-violet-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[42px]"
                 >
-                  <Network className="w-3.5 h-3.5" />
+                  <Network className="w-3.5 h-3.5 shrink-0" />
                   <span>인공신경망·딥러닝</span>
                 </button>
 
                 <button
                   onClick={() => setCurrentTab('ml')}
-                  className="px-3.5 py-2.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[40px]"
+                  className="px-3.5 py-2.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[42px]"
                 >
-                  <Cpu className="w-3.5 h-3.5" />
+                  <Cpu className="w-3.5 h-3.5 shrink-0" />
                   <span>기계학습 판별소</span>
                 </button>
 
                 <button
                   onClick={() => setCurrentTab('modeling')}
-                  className="px-3.5 py-2.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[40px]"
+                  className="px-3.5 py-2.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[42px]"
                 >
-                  <Layers className="w-3.5 h-3.5" />
+                  <Layers className="w-3.5 h-3.5 shrink-0" />
                   <span>입·출·조·변 훈련소</span>
                 </button>
 
                 <button
                   onClick={() => setCurrentTab('cheatsheet')}
-                  className="px-3.5 py-2.5 text-xs font-semibold text-slate-200 bg-slate-800 border border-slate-700 rounded-lg hover:bg-slate-700 transition-colors flex items-center justify-center gap-1.5 min-h-[40px]"
+                  className="col-span-2 sm:col-span-1 px-3.5 py-2.5 text-xs font-semibold text-slate-200 bg-slate-800 border border-slate-700 rounded-lg hover:bg-slate-700 transition-colors flex items-center justify-center gap-1.5 min-h-[42px]"
                 >
                   <span>벼락치기 요점노트</span>
                 </button>

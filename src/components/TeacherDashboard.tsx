@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, RefreshCw, Download, CheckCircle2, XCircle, Users, Award, Trash2, X, AlertTriangle, ShieldAlert, Check } from 'lucide-react';
 import { Question } from '../types/quiz';
+import { isAuthorized1Class5 } from '../data/classRoster';
 import {
   subscribeSubmissions,
   subscribeAlerts,
   fetchSubmissionsFromServer,
   fetchAlertsFromServer,
   deleteSubmissionInFirestore,
+  clearAllSubmissionsInFirestore,
   deleteAlertInFirestore,
   clearAllAlertsInFirestore,
 } from '../firebase';
@@ -73,10 +75,68 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showClearAlertsModal, setShowClearAlertsModal] = useState(false);
+  const [showClearSubmissionsModal, setShowClearSubmissionsModal] = useState(false);
+  const [selectedSubIds, setSelectedSubIds] = useState<string[]>([]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  // Toggle single submission selection
+  const toggleSelectSubmission = (id: string) => {
+    setSelectedSubIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  // Toggle select all submissions
+  const allSubmissionsSelected =
+    submissions.length > 0 && submissions.every((s) => selectedSubIds.includes(s.id));
+
+  const toggleSelectAllSubmissions = () => {
+    if (allSubmissionsSelected) {
+      setSelectedSubIds([]);
+    } else {
+      setSelectedSubIds(submissions.map((s) => s.id));
+    }
+  };
+
+  // Bulk delete selected submissions
+  const handleDeleteSelectedSubmissions = async () => {
+    if (selectedSubIds.length === 0) return;
+    setIsDeleting(true);
+    try {
+      await clearAllSubmissionsInFirestore(selectedSubIds);
+      setSubmissions((prev) => prev.filter((s) => !selectedSubIds.includes(s.id)));
+      if (selectedSub && selectedSubIds.includes(selectedSub.id)) {
+        setSelectedSub(null);
+      }
+      showToast(`선택한 시험 제출 기록 ${selectedSubIds.length}건이 삭제되었습니다.`);
+      setSelectedSubIds([]);
+    } catch {
+      showToast('선택한 기록 삭제 중 오류가 발생했습니다.');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // Bulk delete all submissions (제출 답안 전체 비우기)
+  const handleClearAllSubmissions = async () => {
+    setIsDeleting(true);
+    try {
+      const ids = submissions.map((s) => s.id);
+      await clearAllSubmissionsInFirestore(ids);
+      setSubmissions([]);
+      setSelectedSub(null);
+      setSelectedSubIds([]);
+      showToast('제출된 시험 답안·성적 기록이 모두 비워졌습니다.');
+    } catch {
+      showToast('제출 기록 전체 비우기 중 오류가 발생했습니다.');
+    } finally {
+      setIsDeleting(false);
+      setShowClearSubmissionsModal(false);
+    }
   };
 
   // Bulk delete all alerts (휴지통 한 번에 비우기)
@@ -87,7 +147,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       await clearAllAlertsInFirestore(ids);
       setAlerts([]);
       setViewingAlert(null);
-      showToast('외부 반 침입 경고 내역이 모두 비워졌습니다.');
+      showToast('앱 접속·보안 알림 내역이 모두 비워졌습니다.');
     } catch {
       showToast('알림 비우기 중 오류가 발생했습니다.');
     } finally {
@@ -174,7 +234,12 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     }
   };
 
-  // Stats
+  // Stats & Alert Classification (우리반 vs 타반)
+  const isOurClassEntry = (a: UnauthorizedAlert) =>
+    isAuthorized1Class5(a.grade, a.classNum, a.studentName);
+  const unauthorizedAlerts = alerts.filter((a) => !isOurClassEntry(a));
+  const ourClassAlerts = alerts.filter((a) => isOurClassEntry(a));
+
   const totalSubmissions = submissions.length;
   const avgScore = totalSubmissions > 0
     ? Math.round(submissions.reduce((acc, cur) => acc + cur.score, 0) / totalSubmissions)
@@ -214,16 +279,23 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
   // Generate Email Text Report
   const generateReportSummary = () => {
-    let summary = `[1학년 5반 정보 기말고사 응시 결과 보고서]\n수신: ${TEACHER_EMAIL}\n일시: ${new Date().toLocaleString('ko-KR')}\n총 응시 인원: ${totalSubmissions}명 (외부 반 침입 경고: ${alerts.length}건)\n반 평균 점수: ${avgScore}점 / 최고 점수: ${maxScore}점\n\n[학생별 점수 목록]\n`;
+    let summary = `[1학년 5반 정보 기말고사 응시 및 접속 현황 보고서]\n수신: ${TEACHER_EMAIL}\n일시: ${new Date().toLocaleString('ko-KR')}\n총 시험 제출: ${totalSubmissions}명 (우리반 접속: ${ourClassAlerts.length}건 / 타반 경고: ${unauthorizedAlerts.length}건)\n반 평균 점수: ${avgScore}점 / 최고 점수: ${maxScore}점\n\n[학생별 점수 목록]\n`;
     submissions.forEach((s, idx) => {
       const nonClassAlert = (s.classNum && s.classNum !== '5') ? ` [⚠️ ${s.classNum}반 외부생]` : '';
       summary += `${idx + 1}. [${s.grade || 1}-${s.classNum || 5} ${s.studentNumber}번] ${s.studentName}${nonClassAlert}: ${s.score}점 (${s.correctCount}/${s.totalQuestions}문항 정답, ${formatTime(s.timeSpentSeconds)})\n`;
     });
 
-    if (alerts.length > 0) {
-      summary += `\n[🚨 5반이 아닌 타 반 학생 접근 및 제출 경고 목록 (${alerts.length}건)]\n`;
-      alerts.forEach((a, i) => {
-        summary += `${i + 1}) [${a.grade}학년 ${a.classNum}반 ${a.studentNumber}번 ${a.studentName}] - ${a.eventType === 'SUBMISSION' ? '답안 제출' : '시험 시작 접속'} (${new Date(a.timestamp).toLocaleString('ko-KR')})\n`;
+    if (ourClassAlerts.length > 0) {
+      summary += `\n[✅ 우리반(1학년 5반) 학생 앱 입장 기록 (${ourClassAlerts.length}건)]\n`;
+      ourClassAlerts.forEach((a, i) => {
+        summary += `${i + 1}) [${a.grade}학년 ${a.classNum}반 ${a.studentNumber}번 ${a.studentName}] - 우리반 앱 입장 (${new Date(a.timestamp).toLocaleString('ko-KR')})\n`;
+      });
+    }
+
+    if (unauthorizedAlerts.length > 0) {
+      summary += `\n[🚨 타반(비 5반) 학생 접근 및 제출 경고 목록 (${unauthorizedAlerts.length}건)]\n`;
+      unauthorizedAlerts.forEach((a, i) => {
+        summary += `${i + 1}) [${a.grade}학년 ${a.classNum}반 ${a.studentNumber}번 ${a.studentName}] - ${a.eventType === 'SUBMISSION' ? '타반 답안 제출' : '타반 보안 잠금 진입'} (${new Date(a.timestamp).toLocaleString('ko-KR')})\n`;
       });
     }
 
@@ -239,7 +311,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   };
 
   const handleSendEmail = () => {
-    const subject = encodeURIComponent(`[1학년 5반 정보 기말고사] 학생 제출 답안 현황 (${submissions.length}명 응시, 외부반 경고 ${alerts.length}건)`);
+    const subject = encodeURIComponent(`[1학년 5반 정보 기말고사] 제출 ${submissions.length}명 · 우리반 접속 ${ourClassAlerts.length}건 · 타반 경고 ${unauthorizedAlerts.length}건`);
     const body = encodeURIComponent(generateReportSummary());
     window.location.href = `mailto:${TEACHER_EMAIL}?subject=${subject}&body=${body}`;
   };
@@ -269,43 +341,43 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden relative">
+    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[95dvh] sm:max-h-[92vh] flex flex-col overflow-hidden relative">
         {/* Toast Notification */}
         {toastMessage && (
-          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-60 bg-slate-900 text-white text-xs px-4 py-2 rounded-full shadow-lg flex items-center gap-2 animate-fade-in">
-            <Check className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{toastMessage}</span>
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-60 bg-slate-900 text-white text-xs px-4 py-2 rounded-full shadow-lg flex items-center gap-2 animate-fade-in max-w-[90vw]">
+            <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="truncate">{toastMessage}</span>
           </div>
         )}
 
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-slate-200 bg-slate-50 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs sm:text-sm shrink-0">
               선생님
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-bold text-slate-900">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                   1학년 5반 친구들 제출 답안 & 성적 현황
                 </h2>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold">
+                <span className="text-[10px] sm:text-[11px] font-mono px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold truncate max-w-full">
                   인증 계정: {TEACHER_EMAIL}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 hidden sm:block">
+              <p className="text-xs text-slate-500 hidden sm:block mt-0.5">
                 친구들이 모의고사를 풀고 제출하면 실시간으로 이곳에 답안과 성적이 전송됩니다.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
             <button
               onClick={fetchSubmissionsAndAlerts}
               disabled={loading}
               title="새로고침 / 최신 답안 및 알림 불러오기"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-blue-700 bg-white border border-blue-300 hover:bg-blue-50 rounded-lg transition-colors min-h-[38px] shadow-2xs active:scale-95"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-blue-700 bg-white border border-blue-300 hover:bg-blue-50 rounded-lg transition-colors min-h-[38px] shadow-2xs active:scale-95"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>{loading ? '불러오는 중...' : '새로고침'}</span>
@@ -313,6 +385,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             <button
               onClick={onClose}
               className="p-2 text-slate-400 hover:text-slate-700 rounded-lg min-h-[38px] min-w-[38px] flex items-center justify-center"
+              aria-label="닫기"
             >
               <X className="w-5 h-5" />
             </button>
@@ -335,10 +408,16 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               <span>최고: <strong className="text-indigo-700 font-mono">{maxScore}점</strong></span>
             </div>
 
-            {alerts.length > 0 && (
+            {unauthorizedAlerts.length > 0 && (
               <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-red-100 text-red-800 font-bold border border-red-200 animate-pulse text-[11px]">
                 <ShieldAlert className="w-3.5 h-3.5 text-red-600" />
-                <span>외부 반 경고: {alerts.length}건</span>
+                <span>타반 경고: {unauthorizedAlerts.length}건</span>
+              </div>
+            )}
+            {ourClassAlerts.length > 0 && (
+              <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-100 text-emerald-800 font-bold border border-emerald-200 text-[11px]">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>우리반 접속: {ourClassAlerts.length}건</span>
               </div>
             )}
           </div>
@@ -370,20 +449,41 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
-          {/* Security Alert Section: Non-5 class attempts */}
+          {/* App Entry & Security Log Section: BOTH 우리반 and 타반 */}
           {alerts.length > 0 && (
-            <div className="p-4 bg-red-50 border border-red-300 rounded-xl space-y-3">
+            <div
+              className={`p-4 border rounded-xl space-y-3 ${
+                unauthorizedAlerts.length > 0
+                  ? 'bg-red-50/70 border-red-300'
+                  : 'bg-emerald-50/70 border-emerald-300'
+              }`}
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-red-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
-                    🚨
+                  <div
+                    className={`w-8 h-8 rounded-lg text-white flex items-center justify-center font-bold text-sm shrink-0 ${
+                      unauthorizedAlerts.length > 0 ? 'bg-red-600' : 'bg-emerald-600'
+                    }`}
+                  >
+                    {unauthorizedAlerts.length > 0 ? '🚨' : '✅'}
                   </div>
                   <div>
-                    <h3 className="text-xs sm:text-sm font-bold text-red-950 flex items-center gap-1.5">
-                      외부 반(비 5반) 학생 침입·접속 기록 ({alerts.length}건)
+                    <h3
+                      className={`text-xs sm:text-sm font-bold flex items-center gap-1.5 flex-wrap ${
+                        unauthorizedAlerts.length > 0 ? 'text-red-950' : 'text-emerald-950'
+                      }`}
+                    >
+                      <span>앱 전체 접속 · 보안 알림 기록 ({alerts.length}건)</span>
+                      <span className="text-[11px] font-semibold text-slate-600">
+                        (우리반 접속 {ourClassAlerts.length}건 · 타반 경고 {unauthorizedAlerts.length}건)
+                      </span>
                     </h3>
-                    <p className="text-[11px] text-red-700">
-                      1학년 5반 공식 명부 외 학생이 입장하거나 제출했을 때 선생님께만 안전하게 기록됩니다.
+                    <p
+                      className={`text-[11px] ${
+                        unauthorizedAlerts.length > 0 ? 'text-red-800' : 'text-emerald-800'
+                      }`}
+                    >
+                      보안 잠금을 통과해 입장한 <strong>우리반 학생</strong>과 <strong>타반·미등록 학생</strong>이 모두 실시간 메일 알림으로 기록됩니다.
                     </p>
                   </div>
                 </div>
@@ -393,71 +493,84 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     type="button"
                     onClick={() => setShowClearAlertsModal(true)}
                     className="px-2.5 py-1.5 text-xs font-bold text-red-700 bg-white hover:bg-red-100 rounded-lg border border-red-300 transition-colors flex items-center gap-1 shadow-2xs"
-                    title="모든 외부 반 알림을 한 번에 비웁니다"
+                    title="모든 접속/보안 알림을 한 번에 비웁니다"
                   >
                     <Trash2 className="w-3.5 h-3.5 text-red-600" />
                     <span>휴지통 전체 비우기</span>
                   </button>
-                  <span className="text-[10px] text-red-700 bg-red-100 px-2 py-1 rounded border border-red-200 font-semibold shrink-0">
+                  <span className="text-[10px] text-slate-700 bg-white/80 px-2 py-1 rounded border border-slate-300 font-semibold shrink-0">
                     비공개 기록
                   </span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-56 overflow-y-auto">
-                {alerts.map((alert) => (
-                  <div
-                    key={alert.id}
-                    className="p-3 bg-white rounded-lg border border-red-200 shadow-2xs text-xs flex items-center justify-between gap-2"
-                  >
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-bold text-[10px]">
-                          {alert.grade}학년 {alert.classNum}반
-                        </span>
-                        <span className="font-bold text-slate-900">
-                          {alert.studentNumber ? `${alert.studentNumber}번 ` : ''}{alert.studentName || '이름 미입력'}
-                        </span>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-60 overflow-y-auto">
+                {alerts.map((alert) => {
+                  const isOurClass = isOurClassEntry(alert);
+                  return (
+                    <div
+                      key={alert.id}
+                      className={`p-3 bg-white rounded-lg border shadow-2xs text-xs flex items-center justify-between gap-2 ${
+                        isOurClass ? 'border-emerald-200' : 'border-red-200'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`px-1.5 py-0.5 rounded font-bold text-[10px] ${
+                              isOurClass
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-red-100 text-red-700'
+                            }`}
+                          >
+                            {isOurClass ? '✅ 우리반' : '🚨 타반'} · {alert.grade}학년 {alert.classNum}반
+                          </span>
+                          <span className="font-bold text-slate-900">
+                            {alert.studentNumber ? `${alert.studentNumber}번 ` : ''}{alert.studentName || '이름 미입력'}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap">
+                          <span>
+                            {isOurClass
+                              ? '✅ 우리반 학생 앱 입장 확인'
+                              : alert.eventType === 'SUBMISSION'
+                              ? `📝 타반 답안 제출 (${alert.score}점)`
+                              : '🔒 타반 보안 잠금 진입 감지'}
+                          </span>
+                          <span>·</span>
+                          <span>{new Date(alert.timestamp).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}</span>
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-2">
-                        <span>
-                          {alert.eventType === 'SUBMISSION'
-                            ? `📝 타반 답안 제출 (${alert.score}점)`
-                            : '🔒 보안 잠금 진입 감지'}
-                        </span>
-                        <span>·</span>
-                        <span>{new Date(alert.timestamp).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}</span>
-                      </div>
-                    </div>
 
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => setViewingAlert(alert)}
-                        className="px-2 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200"
-                      >
-                        상세 확인
-                      </button>
-                      <button
-                        onClick={() => setItemToDelete({
-                          type: 'alert',
-                          id: alert.id,
-                          title: `[${alert.grade}학년 ${alert.classNum}반 ${alert.studentName}] 외부 반 침입 알림`,
-                          subtitle: '이 보안 알림을 목록에서 삭제하시겠습니까?'
-                        })}
-                        className="p-1.5 text-slate-400 hover:text-red-600 rounded hover:bg-red-50"
-                        title="알림 삭제"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => setViewingAlert(alert)}
+                          className="px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 min-h-[34px]"
+                        >
+                          상세 확인
+                        </button>
+                        <button
+                          onClick={() => setItemToDelete({
+                            type: 'alert',
+                            id: alert.id,
+                            title: `[${alert.grade}학년 ${alert.classNum}반 ${alert.studentName}] ${isOurClass ? '우리반 접속 알림' : '타반 보안 알림'}`,
+                            subtitle: '이 접속 알림을 목록에서 삭제하시겠습니까?'
+                          })}
+                          className="p-1.5 text-slate-400 hover:text-red-600 rounded hover:bg-red-50 min-h-[34px] min-w-[34px] flex items-center justify-center"
+                          title="알림 삭제"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
 
           {submissions.length === 0 ? (
-            <div className="text-center py-16 space-y-3">
+            <div className="text-center py-12 sm:py-16 space-y-3">
               <Users className="w-12 h-12 text-slate-300 mx-auto" />
               <div className="text-sm font-bold text-slate-700">
                 아직 제출된 시험 답안이 없습니다.
@@ -467,105 +580,260 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto -mx-2 px-2 sm:mx-0 sm:px-0">
-              <table className="w-full text-xs text-left border-collapse min-w-[560px]">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold">
-                    <th className="py-2.5 px-3">소속 / 출석번호</th>
-                    <th className="py-2.5 px-3">학생 이름</th>
-                    <th className="py-2.5 px-3">시험 점수</th>
-                    <th className="py-2.5 px-3">정답 수</th>
-                    <th className="py-2.5 px-3">풀이 시간</th>
-                    <th className="py-2.5 px-3">제출 일시</th>
-                    <th className="py-2.5 px-3 text-right">상세 답안 / 관리</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {submissions.map((s) => {
-                    const isNon5Class = s.isUnauthorizedClass || (s.classNum && s.classNum !== '5');
-                    return (
-                      <tr
-                        key={s.id}
-                        className={`transition-colors ${
-                          isNon5Class
-                            ? 'bg-red-50/40 hover:bg-red-50/70'
-                            : selectedSub?.id === s.id
-                            ? 'bg-blue-50/70 font-semibold'
-                            : 'hover:bg-blue-50/40'
-                        }`}
-                      >
-                        <td className="py-3 px-3 font-mono font-bold text-slate-700">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span>{s.grade || 1}학년 {s.classNum || 5}반 {s.studentNumber}번</span>
-                            {isNon5Class && (
-                              <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">
-                                🚨 외부반({s.classNum}반)
+            <div className="space-y-3">
+              {/* Submissions Section Toolbar with Bulk Delete (전체 비우기 / 선택 삭제) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <div className="flex items-center gap-2 text-xs">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer select-none font-bold text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={allSubmissionsSelected}
+                      onChange={toggleSelectAllSubmissions}
+                      className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span>제출 답안 & 성적 목록 ({submissions.length}건)</span>
+                  </label>
+                  {selectedSubIds.length > 0 && (
+                    <span className="text-[11px] font-semibold text-blue-700">
+                      · {selectedSubIds.length}개 선택됨
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  {selectedSubIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleDeleteSelectedSubmissions}
+                      disabled={isDeleting}
+                      className="px-2.5 py-1.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors flex items-center gap-1 shadow-2xs min-h-[34px] disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>선택 삭제 ({selectedSubIds.length}건)</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowClearSubmissionsModal(true)}
+                    disabled={isDeleting}
+                    className="px-2.5 py-1.5 text-xs font-bold text-red-700 bg-white hover:bg-red-50 rounded-lg border border-red-300 transition-colors flex items-center gap-1 shadow-2xs min-h-[34px] disabled:opacity-50"
+                    title="아래 시험 점수 및 답안 제출 기록을 한 번에 모두 비웁니다"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                    <span>시험 기록 전체 비우기</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Mobile Card View (< md): Zero horizontal overflow on phones */}
+              <div className="md:hidden space-y-2.5">
+                {submissions.map((s) => {
+                  const isNon5Class = s.isUnauthorizedClass || (s.classNum && s.classNum !== '5');
+                  const isChecked = selectedSubIds.includes(s.id);
+                  return (
+                    <div
+                      key={s.id}
+                      className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+                        isNon5Class
+                          ? 'bg-red-50/40 border-red-200'
+                          : selectedSub?.id === s.id
+                          ? 'bg-blue-50/60 border-blue-300'
+                          : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <label className="flex items-start gap-2.5 cursor-pointer min-w-0 flex-1">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleSelectSubmission(s.id)}
+                            className="w-4 h-4 mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono font-bold text-slate-700">
+                                {s.grade || 1}학년 {s.classNum || 5}반 {s.studentNumber}번
                               </span>
-                            )}
+                              <span className="font-bold text-slate-900">{s.studentName}</span>
+                              {isNon5Class && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">
+                                  🚨 외부반({s.classNum}반)
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap font-mono tabular-nums">
+                              <span>정답 {s.correctCount}/{s.totalQuestions}</span>
+                              <span>·</span>
+                              <span>{formatTime(s.timeSpentSeconds)}</span>
+                              <span>·</span>
+                              <span>
+                                {new Date(s.submittedAt).toLocaleTimeString('ko-KR', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
                           </div>
-                        </td>
-                        <td className="py-3 px-3 font-bold text-slate-900">
-                          {s.studentName}
-                        </td>
-                        <td className="py-3 px-3">
-                          <span className={`inline-block px-2.5 py-0.5 rounded-full font-mono font-bold text-xs ${
+                        </label>
+
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full font-mono font-bold text-xs shrink-0 ${
                             s.score >= 90
                               ? 'bg-emerald-100 text-emerald-800'
                               : s.score >= 70
                               ? 'bg-blue-100 text-blue-800'
                               : 'bg-amber-100 text-amber-800'
-                          }`}>
-                            {s.score}점
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 font-mono text-slate-600">
-                          {s.correctCount} / {s.totalQuestions}
-                        </td>
-                        <td className="py-3 px-3 font-mono text-slate-500">
-                          {formatTime(s.timeSpentSeconds)}
-                        </td>
-                        <td className="py-3 px-3 text-slate-500 text-[11px]">
-                          {new Date(s.submittedAt).toLocaleTimeString('ko-KR', {
-                            hour: '2-digit',
-                            minute: '2-digit',
+                          }`}
+                        >
+                          {s.score}점
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button
+                          onClick={() => setSelectedSub(selectedSub?.id === s.id ? null : s)}
+                          className="flex-1 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 transition-colors min-h-[38px]"
+                        >
+                          {selectedSub?.id === s.id ? '답안 닫기' : '답안지 확인'}
+                        </button>
+                        <button
+                          onClick={() => setItemToDelete({
+                            type: 'submission',
+                            id: s.id,
+                            title: `[${s.grade || 1}학년 ${s.classNum || 5}반 ${s.studentNumber}번 ${s.studentName}] 제출 답안 기록`,
+                            subtitle: '삭제하면 해당 학생의 점수와 OMR 답안이 완전히 제거됩니다.'
                           })}
-                        </td>
-                        <td className="py-3 px-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => setSelectedSub(selectedSub?.id === s.id ? null : s)}
-                              className="px-2.5 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 transition-colors"
-                            >
-                              {selectedSub?.id === s.id ? '답안 닫기' : '답안지 확인'}
-                            </button>
-                            <button
-                              onClick={() => setItemToDelete({
-                                type: 'submission',
-                                id: s.id,
-                                title: `[${s.grade || 1}학년 ${s.classNum || 5}반 ${s.studentNumber}번 ${s.studentName}] 제출 답안 기록`,
-                                subtitle: '삭제하면 해당 학생의 점수와 OMR 답안이 완전히 제거됩니다.'
-                              })}
-                              className="p-1.5 text-slate-400 hover:text-red-600 rounded hover:bg-red-50 transition-colors"
-                              title="삭제하기"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          className="px-3 py-2 text-xs font-semibold text-red-600 bg-white hover:bg-red-50 rounded-lg border border-red-200 transition-colors min-h-[38px] flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>삭제</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Tablet & Desktop Table View (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold">
+                      <th className="py-2.5 px-2.5 w-8">
+                        <input
+                          type="checkbox"
+                          checked={allSubmissionsSelected}
+                          onChange={toggleSelectAllSubmissions}
+                          aria-label="전체 선택"
+                          className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        />
+                      </th>
+                      <th className="py-2.5 px-3">소속 / 출석번호</th>
+                      <th className="py-2.5 px-3">학생 이름</th>
+                      <th className="py-2.5 px-3">시험 점수</th>
+                      <th className="py-2.5 px-3">정답 수</th>
+                      <th className="py-2.5 px-3">풀이 시간</th>
+                      <th className="py-2.5 px-3">제출 일시</th>
+                      <th className="py-2.5 px-3 text-right">상세 답안 / 관리</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {submissions.map((s) => {
+                      const isNon5Class = s.isUnauthorizedClass || (s.classNum && s.classNum !== '5');
+                      const isChecked = selectedSubIds.includes(s.id);
+                      return (
+                        <tr
+                          key={s.id}
+                          className={`transition-colors ${
+                            isNon5Class
+                              ? 'bg-red-50/40 hover:bg-red-50/70'
+                              : selectedSub?.id === s.id
+                              ? 'bg-blue-50/70 font-semibold'
+                              : 'hover:bg-blue-50/40'
+                          }`}
+                        >
+                          <td className="py-3 px-2.5">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleSelectSubmission(s.id)}
+                              aria-label={`${s.studentName} 선택`}
+                              className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                            />
+                          </td>
+                          <td className="py-3 px-3 font-mono font-bold text-slate-700">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span>{s.grade || 1}학년 {s.classNum || 5}반 {s.studentNumber}번</span>
+                              {isNon5Class && (
+                                <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">
+                                  🚨 외부반({s.classNum}반)
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 font-bold text-slate-900">
+                            {s.studentName}
+                          </td>
+                          <td className="py-3 px-3">
+                            <span className={`inline-block px-2.5 py-0.5 rounded-full font-mono font-bold text-xs ${
+                              s.score >= 90
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : s.score >= 70
+                                ? 'bg-blue-100 text-blue-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}>
+                              {s.score}점
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 font-mono text-slate-600 tabular-nums">
+                            {s.correctCount} / {s.totalQuestions}
+                          </td>
+                          <td className="py-3 px-3 font-mono text-slate-500 tabular-nums">
+                            {formatTime(s.timeSpentSeconds)}
+                          </td>
+                          <td className="py-3 px-3 text-slate-500 text-[11px] tabular-nums">
+                            {new Date(s.submittedAt).toLocaleTimeString('ko-KR', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </td>
+                          <td className="py-3 px-3 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => setSelectedSub(selectedSub?.id === s.id ? null : s)}
+                                className="px-2.5 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 transition-colors"
+                              >
+                                {selectedSub?.id === s.id ? '답안 닫기' : '답안지 확인'}
+                              </button>
+                              <button
+                                onClick={() => setItemToDelete({
+                                  type: 'submission',
+                                  id: s.id,
+                                  title: `[${s.grade || 1}학년 ${s.classNum || 5}반 ${s.studentNumber}번 ${s.studentName}] 제출 답안 기록`,
+                                  subtitle: '삭제하면 해당 학생의 점수와 OMR 답안이 완전히 제거됩니다.'
+                                })}
+                                className="p-1.5 text-slate-400 hover:text-red-600 rounded hover:bg-red-50 transition-colors"
+                                title="삭제하기"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 
           {/* Selected Student Answer Sheet Inspector */}
           {selectedSub && (
-            <div className="mt-6 p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-sm text-slate-900">
+            <div className="mt-6 p-4 sm:p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-xs sm:text-sm text-slate-900">
                     [{selectedSub.grade || 1}학년 {selectedSub.classNum || 5}반 {selectedSub.studentNumber}번 {selectedSub.studentName} 학생 상세 OMR 답안지]
                   </span>
                   <span className="text-xs font-mono font-bold text-blue-600">
@@ -574,7 +842,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 </div>
                 <button
                   onClick={() => setSelectedSub(null)}
-                  className="text-xs text-slate-500 hover:text-slate-800 font-medium"
+                  className="text-xs text-slate-500 hover:text-slate-800 font-medium px-2 py-1 rounded hover:bg-slate-200/60"
                 >
                   ✕ 닫기
                 </button>
@@ -701,7 +969,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 휴지통 전체 비우기
               </h3>
               <p className="text-xs text-slate-600">
-                기록된 외부 반 침입/접속 알림 <strong>{alerts.length}건</strong>을 모두 삭제하시겠습니까?
+                기록된 앱 접속/보안 알림 <strong>{alerts.length}건</strong>을 모두 삭제하시겠습니까?
               </p>
               <p className="text-[11px] text-slate-400">
                 삭제된 알림은 복구할 수 없습니다.
@@ -713,7 +981,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 type="button"
                 onClick={() => setShowClearAlertsModal(false)}
                 disabled={isDeleting}
-                className="flex-1 py-2 px-3 border border-slate-300 text-slate-700 hover:bg-slate-100 font-semibold rounded-lg text-xs transition-colors"
+                className="flex-1 py-2.5 px-3 border border-slate-300 text-slate-700 hover:bg-slate-100 font-semibold rounded-lg text-xs transition-colors min-h-[42px]"
               >
                 취소
               </button>
@@ -721,7 +989,49 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 type="button"
                 onClick={handleClearAllAlerts}
                 disabled={isDeleting}
-                className="flex-1 py-2 px-3 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg text-xs transition-colors shadow-xs flex items-center justify-center gap-1.5"
+                className="flex-1 py-2.5 px-3 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg text-xs transition-colors shadow-xs flex items-center justify-center gap-1.5 min-h-[42px]"
+              >
+                {isDeleting ? '비우는 중...' : '전체 비우기'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Clear All Submissions Modal */}
+      {showClearSubmissionsModal && (
+        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-red-200 shadow-2xl max-w-sm w-full p-6 space-y-4">
+            <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+
+            <div className="text-center space-y-1">
+              <h3 className="font-bold text-slate-900 text-base">
+                시험 제출 기록 전체 비우기
+              </h3>
+              <p className="text-xs text-slate-600">
+                제출된 시험 점수 및 OMR 답안 <strong>{submissions.length}건</strong>을 한 번에 모두 삭제하시겠습니까?
+              </p>
+              <p className="text-[11px] text-slate-400">
+                삭제된 성적과 답안지는 복구할 수 없습니다.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowClearSubmissionsModal(false)}
+                disabled={isDeleting}
+                className="flex-1 py-2.5 px-3 border border-slate-300 text-slate-700 hover:bg-slate-100 font-semibold rounded-lg text-xs transition-colors min-h-[42px]"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={handleClearAllSubmissions}
+                disabled={isDeleting}
+                className="flex-1 py-2.5 px-3 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg text-xs transition-colors shadow-xs flex items-center justify-center gap-1.5 min-h-[42px]"
               >
                 {isDeleting ? '비우는 중...' : '전체 비우기'}
               </button>
@@ -732,25 +1042,33 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
       {/* Alert Email Modal */}
       {viewingAlert && (
-        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-red-200 shadow-2xl max-w-lg w-full p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-red-100 text-red-600 flex items-center justify-center font-bold text-xs">
-                  📧
+        <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full p-4 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200">
+              <div className="flex items-center gap-2 min-w-0">
+                <div
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
+                    isOurClassEntry(viewingAlert)
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-red-100 text-red-600'
+                  }`}
+                >
+                  {isOurClassEntry(viewingAlert) ? '✅' : '📧'}
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    선생님께 발송된 외부 반 접속 경고 메일 전문
+                <div className="min-w-0">
+                  <h3 className="text-xs sm:text-sm font-bold text-slate-900">
+                    {isOurClassEntry(viewingAlert)
+                      ? '선생님께 발송된 우리반 학생 접속 메일 전문'
+                      : '선생님께 발송된 타반 접속 경고 메일 전문'}
                   </h3>
-                  <p className="text-[11px] text-slate-500 font-mono">
+                  <p className="text-[11px] text-slate-500 font-mono truncate">
                     수신자: {viewingAlert.emailRecipient} (상태: {viewingAlert.emailStatus})
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setViewingAlert(null)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                className="text-slate-400 hover:text-slate-600 p-1.5 shrink-0 min-h-[36px] min-w-[36px] flex items-center justify-center"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -759,18 +1077,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             <div className="space-y-2">
               <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 text-xs">
                 <span className="text-slate-500 block mb-0.5">메일 제목:</span>
-                <span className="font-bold text-slate-900">{viewingAlert.emailSubject}</span>
+                <span className="font-bold text-slate-900 break-words">{viewingAlert.emailSubject}</span>
               </div>
 
-              <div className="p-3 bg-slate-950 text-emerald-400 font-mono text-xs rounded-lg whitespace-pre-wrap leading-relaxed max-h-56 overflow-y-auto">
+              <div className="p-3 bg-slate-950 text-emerald-400 font-mono text-xs rounded-lg whitespace-pre-wrap break-words leading-relaxed max-h-56 overflow-y-auto">
                 {viewingAlert.emailBody}
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <a
                 href={`mailto:${viewingAlert.emailRecipient}?subject=${encodeURIComponent(viewingAlert.emailSubject)}&body=${encodeURIComponent(viewingAlert.emailBody)}`}
-                className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg border border-blue-200 flex items-center gap-1.5"
+                className="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg border border-blue-200 flex items-center gap-1.5 min-h-[38px]"
               >
                 <Mail className="w-3.5 h-3.5" />
                 <span>선생님 메일로 바로 열기</span>
@@ -778,7 +1096,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
               <button
                 onClick={() => setViewingAlert(null)}
-                className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg min-h-[38px] ml-auto"
               >
                 닫기
               </button>

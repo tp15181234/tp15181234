@@ -128,9 +128,9 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
     <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
       {/* Intro Header */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
-          <div>
-            <div className="flex items-center gap-2">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-100 text-indigo-800 font-mono">
                 NEW 수업 진도
               </span>
@@ -139,8 +139,8 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-1 flex items-center gap-2">
-              <Cpu className="w-5 h-5 text-indigo-600" />
-              기계학습 판별 훈련소 : [지도 · 비지도 · 강화학습]
+              <Cpu className="w-5 h-5 text-indigo-600 shrink-0" />
+              <span>기계학습 판별 훈련소 : [지도 · 비지도 · 강화학습]</span>
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
               수업 시간에 배운 지도학습(<strong>분류·회귀</strong>), 비지도학습(<strong>군집화-k평균/kNN·연관 규칙</strong>), 그리고 <strong>강화학습</strong>의 차이를 완벽하게 구별하고 실생활 사례를 분류해 보세요!
@@ -148,41 +148,41 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
           </div>
 
           {/* Sub-tab navigation */}
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg shrink-0">
+          <div className="flex flex-wrap sm:inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg w-full lg:w-auto shrink-0">
             <button
               onClick={() => setActiveTab('scenarios')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors min-h-[34px] flex items-center gap-1.5 ${
+              className={`flex-1 sm:flex-initial justify-center px-3 py-1.5 text-xs font-semibold rounded-md transition-colors min-h-[36px] flex items-center gap-1.5 whitespace-nowrap ${
                 activeTab === 'scenarios'
                   ? 'bg-white text-indigo-700 font-bold shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" />
+              <Layers className="w-3.5 h-3.5 shrink-0" />
               <span>실전 사례 판별소</span>
             </button>
 
             <button
               onClick={() => setActiveTab('speedQuiz')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors min-h-[34px] flex items-center gap-1.5 ${
+              className={`flex-1 sm:flex-initial justify-center px-3 py-1.5 text-xs font-semibold rounded-md transition-colors min-h-[36px] flex items-center gap-1.5 whitespace-nowrap ${
                 activeTab === 'speedQuiz'
                   ? 'bg-white text-indigo-700 font-bold shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Zap className="w-3.5 h-3.5 text-amber-500" />
-              <span>1초 판별 스피드 퀴즈</span>
+              <Zap className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span>1초 판별 퀴즈</span>
             </button>
 
             <button
               onClick={() => setActiveTab('guide')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors min-h-[34px] flex items-center gap-1.5 ${
+              className={`flex-1 sm:flex-initial justify-center px-3 py-1.5 text-xs font-semibold rounded-md transition-colors min-h-[36px] flex items-center gap-1.5 whitespace-nowrap ${
                 activeTab === 'guide'
                   ? 'bg-white text-indigo-700 font-bold shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Compass className="w-3.5 h-3.5 text-blue-500" />
-              <span>3초 판별 공식 가이드</span>
+              <Compass className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+              <span>3초 공식 가이드</span>
             </button>
           </div>
         </div>
@@ -218,7 +218,7 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
         <div className="space-y-4 sm:space-y-6">
           {/* Theme Pack Switcher Toolbar */}
           <div className="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-1 w-full md:w-auto">
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-1 min-w-0 w-full md:w-auto">
               {ML_PROBLEM_PACKS.map((pack, idx) => {
                 const isSelected = selectedPackIdx === idx;
                 return (
@@ -329,11 +329,11 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
                         )}
                       </div>
 
-                      <p className="text-xs sm:text-sm text-slate-700 leading-relaxed pl-8">
+                      <p className="text-xs sm:text-sm text-slate-700 leading-relaxed sm:pl-8">
                         {item.description}
                       </p>
 
-                      <div className="ml-8 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-mono">
+                      <div className="sm:ml-8 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-mono">
                         💡 <strong>데이터 입출력 조건:</strong> {item.contextData}
                       </div>
                     </div>
@@ -382,7 +382,7 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
 
                   {/* Checked Explanation Section */}
                   {isChecked && (
-                    <div className="mt-4 pt-3 border-t border-slate-200 pl-8 space-y-1.5 text-xs">
+                    <div className="mt-4 pt-3 border-t border-slate-200 sm:pl-8 space-y-1.5 text-xs">
                       <div className="p-3 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-950">
                         <div className="font-bold flex items-center gap-1.5 text-indigo-900 mb-1">
                           <Sparkles className="w-4 h-4 text-indigo-600" />

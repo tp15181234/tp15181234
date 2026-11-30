@@ -136,7 +136,7 @@ export interface AlertRecord {
   timestamp: string;
 }
 
-export async function saveUnauthorizedAlertToFirestore(payload: {
+export async function saveGatekeeperAccessToFirestore(payload: {
   grade: string;
   classNum: string;
   studentNumber: string;
@@ -149,8 +149,10 @@ export async function saveUnauthorizedAlertToFirestore(payload: {
   const trimmedNum = clampStr(payload.studentNumber, 10, '');
   const trimmedName = clampStr(payload.studentName, 40, '');
 
-  // Double-check class roster authorization: NEVER record 1학년 5반 students as unauthorized
-  if (isAuthorized1Class5(trimmedGrade, trimmedClass, trimmedName)) {
+  const isOurClass = isAuthorized1Class5(trimmedGrade, trimmedClass, trimmedName);
+
+  // For SUBMISSION events, 1학년 5반 students are already stored in `submissions`; only record external alerts on SUBMISSION
+  if (isOurClass && payload.eventType === 'SUBMISSION') {
     return null;
   }
 
@@ -162,13 +164,17 @@ export async function saveUnauthorizedAlertToFirestore(payload: {
       : null;
 
   const subject = clampStr(
-    payload.eventType === 'SUBMISSION'
+    isOurClass
+      ? `[✅ 우리반 접속] ${trimmedGrade}학년 ${trimmedClass}반 ${trimmedName} 학생 입장`
+      : payload.eventType === 'SUBMISSION'
       ? `[📝 타반 답안 제출] ${trimmedGrade}학년 ${trimmedClass}반 ${trimmedName} 학생 제출 (${numericScore ?? 0}점)`
       : `[🚨 타반 보안 잠금 통과] ${trimmedGrade}학년 ${trimmedClass}반 ${trimmedName} 학생 진입`,
     160
   );
   const body = clampStr(
-    `1학년 5반 미등록 학생(${trimmedGrade}학년 ${trimmedClass}반 ${trimmedNum ? trimmedNum + '번 ' : ''}${trimmedName}) 감지`,
+    isOurClass
+      ? `우리반(1학년 5반) ${trimmedGrade}학년 ${trimmedClass}반 ${trimmedNum ? trimmedNum + '번 ' : ''}${trimmedName} 학생이 보안 잠금을 통과해 앱에 입장했습니다.`
+      : `1학년 5반 미등록 학생(${trimmedGrade}학년 ${trimmedClass}반 ${trimmedNum ? trimmedNum + '번 ' : ''}${trimmedName}) 감지`,
     500
   );
 
@@ -208,6 +214,8 @@ export async function saveUnauthorizedAlertToFirestore(payload: {
     handleFirestoreError(error, OperationType.CREATE, `unauthorized_alerts/${id}`);
   }
 }
+
+export const saveUnauthorizedAlertToFirestore = saveGatekeeperAccessToFirestore;
 
 export async function saveSubmissionToFirestore(payload: {
   grade: string;
@@ -391,6 +399,22 @@ export async function deleteAlertInFirestore(id: string): Promise<void> {
     await deleteDoc(doc(db, 'unauthorized_alerts', id));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `unauthorized_alerts/${id}`);
+  }
+}
+
+export async function clearAllSubmissionsInFirestore(submissionIds: string[]): Promise<void> {
+  try {
+    const chunkSize = 400;
+    for (let i = 0; i < submissionIds.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      const chunk = submissionIds.slice(i, i + chunkSize);
+      for (const id of chunk) {
+        batch.delete(doc(db, 'submissions', id));
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'submissions');
   }
 }
 

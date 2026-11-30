@@ -45,10 +45,73 @@ export function executeEducationalPython(
     const maxSteps = 2000;
     let stepCount = 0;
 
-    // Helper to evaluate basic expressions in current memory scope
-    const evalExpr = (exprStr: string): any => {
+    const varTypes: Record<string, 'int' | 'float' | 'str' | 'bool'> = {};
+
+    const formatPyValue = (val: any, isFloat = false): string => {
+      if (typeof val === 'boolean') return val ? 'True' : 'False';
+      if (typeof val === 'number') {
+        if (isFloat && Number.isInteger(val)) {
+          return `${val}.0`;
+        }
+        return String(val);
+      }
+      return val !== undefined ? String(val) : '';
+    };
+
+    const stripStrings = (str: string): string => {
+      let out = '';
+      let inQ = false;
+      let qChar = '';
+      for (let i = 0; i < str.length; i++) {
+        const ch = str[i];
+        if ((ch === '"' || ch === "'") && (i === 0 || str[i - 1] !== '\\')) {
+          if (!inQ) {
+            inQ = true;
+            qChar = ch;
+            out += '""';
+          } else if (ch === qChar) {
+            inQ = false;
+          }
+          continue;
+        }
+        if (!inQ) out += ch;
+      }
+      return out;
+    };
+
+    const stripIntCalls = (str: string): string => {
+      let result = str;
+      let changed = true;
+      while (changed) {
+        changed = false;
+        const match = /\bint\s*\(/.exec(result);
+        if (match && match.index !== undefined) {
+          const start = match.index;
+          let depth = 0;
+          let end = -1;
+          for (let i = start + match[0].length - 1; i < result.length; i++) {
+            if (result[i] === '(') depth++;
+            else if (result[i] === ')') {
+              depth--;
+              if (depth === 0) {
+                end = i;
+                break;
+              }
+            }
+          }
+          if (end !== -1) {
+            result = result.slice(0, start) + '0' + result.slice(end + 1);
+            changed = true;
+          }
+        }
+      }
+      return result;
+    };
+
+    // Helper to evaluate basic expressions in current memory scope with Python type info
+    const evalPy = (exprStr: string): { value: any; isFloat: boolean } => {
       let trimmed = stripInlineComment(exprStr.trim());
-      if (!trimmed) return undefined;
+      if (!trimmed) return { value: undefined, isFloat: false };
 
       // Check if expression is entirely wrapped in a single function call fnName(...)
       const isEntirelyCall = (str: string, fnName: string) => {
@@ -68,62 +131,73 @@ export function executeEducationalPython(
       // Handle input()
       if (isEntirelyCall(trimmed, 'input')) {
         const val = inputCursor < userInputs.length ? userInputs[inputCursor++] : '0';
-        return String(val); // input is always str
+        return { value: String(val), isFloat: false }; // input is always str
       }
 
       // Handle type()
       if (isEntirelyCall(trimmed, 'type')) {
         const inner = trimmed.slice(5, -1);
-        const innerVal = evalExpr(inner);
-        if (typeof innerVal === 'number') {
-          return Number.isInteger(innerVal) ? "<class 'int'>" : "<class 'float'>";
+        const innerRes = evalPy(inner);
+        if (typeof innerRes.value === 'number') {
+          return {
+            value: innerRes.isFloat || !Number.isInteger(innerRes.value) ? "<class 'float'>" : "<class 'int'>",
+            isFloat: false,
+          };
         }
-        if (typeof innerVal === 'string') return "<class 'str'>";
-        if (typeof innerVal === 'boolean') return "<class 'bool'>";
-        return "<class 'object'>";
+        if (typeof innerRes.value === 'string') return { value: "<class 'str'>", isFloat: false };
+        if (typeof innerRes.value === 'boolean') return { value: "<class 'bool'>", isFloat: false };
+        return { value: "<class 'object'>", isFloat: false };
       }
 
       // Handle direct int(...)
       if (isEntirelyCall(trimmed, 'int')) {
         const inner = trimmed.slice(4, -1);
-        const innerVal = evalExpr(inner);
-        const parsed = parseInt(String(innerVal), 10);
-        if (isNaN(parsed)) throw new Error(`ValueError: invalid literal for int() with base 10: '${innerVal}'`);
-        return parsed;
+        const innerRes = evalPy(inner);
+        const parsed = parseInt(String(innerRes.value), 10);
+        if (isNaN(parsed)) throw new Error(`ValueError: invalid literal for int() with base 10: '${innerRes.value}'`);
+        return { value: parsed, isFloat: false };
       }
 
       // Handle direct float(...)
       if (isEntirelyCall(trimmed, 'float')) {
         const inner = trimmed.slice(6, -1);
-        const innerVal = evalExpr(inner);
-        const parsed = parseFloat(String(innerVal));
-        if (isNaN(parsed)) throw new Error(`ValueError: could not convert string to float: '${innerVal}'`);
-        return parsed;
+        const innerRes = evalPy(inner);
+        const parsed = parseFloat(String(innerRes.value));
+        if (isNaN(parsed)) throw new Error(`ValueError: could not convert string to float: '${innerRes.value}'`);
+        return { value: parsed, isFloat: true };
       }
 
       // Handle direct str(...)
       if (isEntirelyCall(trimmed, 'str')) {
         const inner = trimmed.slice(4, -1);
-        const innerVal = evalExpr(inner);
-        return String(innerVal);
+        const innerRes = evalPy(inner);
+        return { value: formatPyValue(innerRes.value, innerRes.isFloat), isFloat: false };
       }
 
       // Direct string literal
       if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
-        return trimmed.slice(1, -1);
+        return { value: trimmed.slice(1, -1), isFloat: false };
       }
 
       // Direct boolean
-      if (trimmed === 'True') return true;
-      if (trimmed === 'False') return false;
+      if (trimmed === 'True') return { value: true, isFloat: false };
+      if (trimmed === 'False') return { value: false, isFloat: false };
 
       // Direct number
-      if (/^-?\d+$/.test(trimmed)) return parseInt(trimmed, 10);
-      if (/^-?\d+\.\d+$/.test(trimmed)) return parseFloat(trimmed);
+      if (/^-?\d+$/.test(trimmed)) return { value: parseInt(trimmed, 10), isFloat: false };
+      if (/^-?\d+\.\d+$/.test(trimmed)) return { value: parseFloat(trimmed), isFloat: true };
 
       // Binary expressions with python operators
       const varNames = Object.keys(memory);
       const varValues = Object.values(memory);
+
+      // Check if expression is just a variable
+      if (varNames.includes(trimmed)) {
+        return {
+          value: memory[trimmed],
+          isFloat: varTypes[trimmed] === 'float',
+        };
+      }
 
       // Convert python syntax to js syntax for safe execution
       let jsCode = trimmed
@@ -134,11 +208,6 @@ export function executeEducationalPython(
         .replace(/!=/g, '!==')
         .replace(/\bTrue\b/g, 'true')
         .replace(/\bFalse\b/g, 'false');
-
-      // Check if expression is just a variable
-      if (varNames.includes(trimmed)) {
-        return memory[trimmed];
-      }
 
       const pyInt = (v: any) => {
         const parsed = parseInt(String(v), 10);
@@ -154,11 +223,30 @@ export function executeEducationalPython(
 
       try {
         const fn = new Function('int', 'float', 'str', ...varNames, `return (${jsCode});`);
-        return fn(pyInt, pyFloat, pyStr, ...varValues);
+        const result = fn(pyInt, pyFloat, pyStr, ...varValues);
+
+        let isFloatResult = false;
+        if (typeof result === 'number') {
+          if (!Number.isInteger(result)) {
+            isFloatResult = true;
+          } else {
+            const codeCheck = stripIntCalls(stripStrings(trimmed));
+            const hasFloatCall = /\bfloat\s*\(/.test(codeCheck);
+            const hasFloatLiteral = /\d+\.\d+/.test(codeCheck);
+            const hasDivision = /(^|[^/])\/([^/]|$)/.test(codeCheck);
+            const hasFloatVar = varNames.some(
+              (vn) => varTypes[vn] === 'float' && new RegExp(`\\b${vn}\\b`).test(codeCheck)
+            );
+            isFloatResult = hasFloatCall || hasFloatLiteral || hasDivision || hasFloatVar;
+          }
+        }
+        return { value: result, isFloat: isFloatResult };
       } catch {
-        return trimmed;
+        return { value: trimmed, isFloat: false };
       }
     };
+
+    const evalExpr = (exprStr: string): any => evalPy(exprStr).value;
 
     // Helper to evaluate print statement
     const handlePrint = (line: string) => {
@@ -205,8 +293,8 @@ export function executeEducationalPython(
         } else if (arg.startsWith('end=')) {
           end = String(evalExpr(arg.slice(4)));
         } else {
-          const val = evalExpr(arg);
-          evaluatedParts.push(val !== undefined ? String(val) : '');
+          const res = evalPy(arg);
+          evaluatedParts.push(formatPyValue(res.value, res.isFloat));
         }
       }
 
@@ -252,12 +340,26 @@ export function executeEducationalPython(
           if (left.endsWith('+') || left.endsWith('-') || left.endsWith('*')) {
             const op = left.slice(-1);
             const varName = left.slice(0, -1).trim();
-            const val = evalExpr(right);
-            if (op === '+') memory[varName] = (memory[varName] || 0) + val;
-            if (op === '-') memory[varName] = (memory[varName] || 0) - val;
-            if (op === '*') memory[varName] = (memory[varName] || 0) * val;
+            const res = evalPy(right);
+            if (op === '+') memory[varName] = (memory[varName] || 0) + res.value;
+            if (op === '-') memory[varName] = (memory[varName] || 0) - res.value;
+            if (op === '*') memory[varName] = (memory[varName] || 0) * res.value;
+            if (typeof memory[varName] === 'number') {
+              varTypes[varName] =
+                res.isFloat || varTypes[varName] === 'float' || !Number.isInteger(memory[varName])
+                  ? 'float'
+                  : 'int';
+            }
           } else {
-            memory[left] = evalExpr(right);
+            const res = evalPy(right);
+            memory[left] = res.value;
+            if (typeof res.value === 'number') {
+              varTypes[left] = res.isFloat || !Number.isInteger(res.value) ? 'float' : 'int';
+            } else if (typeof res.value === 'string') {
+              varTypes[left] = 'str';
+            } else if (typeof res.value === 'boolean') {
+              varTypes[left] = 'bool';
+            }
           }
           idx++;
           continue;
@@ -435,14 +537,15 @@ export function executeEducationalPython(
 
     const variables = Object.entries(memory).map(([key, val]) => {
       let typeStr = 'unknown';
-      if (typeof val === 'number') typeStr = Number.isInteger(val) ? 'int' : 'float';
+      const isFloatVar = varTypes[key] === 'float';
+      if (typeof val === 'number') typeStr = isFloatVar || !Number.isInteger(val) ? 'float' : 'int';
       else if (typeof val === 'string') typeStr = 'str';
       else if (typeof val === 'boolean') typeStr = 'bool';
 
       return {
         name: key,
         type: typeStr,
-        value: typeof val === 'string' ? `"${val}"` : String(val),
+        value: typeof val === 'string' ? `"${val}"` : formatPyValue(val, isFloatVar),
       };
     });
 

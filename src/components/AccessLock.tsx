@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Lock, ShieldCheck, AlertCircle, ArrowRight, KeyRound, User, Hash } from 'lucide-react';
-import { isAuthorized1Class5, SECRET_GATE_PIN } from '../data/classRoster';
-import { saveUnauthorizedAlertToFirestore } from '../firebase';
+import { SECRET_GATE_PIN } from '../data/classRoster';
+import { saveGatekeeperAccessToFirestore } from '../firebase';
 
 export interface StudentAuthInfo {
   grade: string;
@@ -54,23 +54,18 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
 
     setIsSubmitting(true);
 
-    // 3. Check if legitimate 1-5 student or teacher
-    const isAuthorized = isAuthorized1Class5(trimmedGrade, trimmedClass, trimmedName);
-
-    // 4. Silent Teacher Notification: If external student (other class or unauthorized name),
-    // silently record directly to persistent Cloud Firestore so teacher sees it on any device/Vercel.
-    if (!isAuthorized) {
-      try {
-        await saveUnauthorizedAlertToFirestore({
-          grade: trimmedGrade,
-          classNum: trimmedClass,
-          studentNumber: trimmedNum,
-          studentName: trimmedName,
-          eventType: 'GATEKEEPER_ENTRY',
-        });
-      } catch {
-        // Silently ignore background network errors so student sees no hint
-      }
+    // 3. Record EVERY gatekeeper entry (both 우리반 and 타반) directly to Cloud Firestore
+    // so the teacher sees all app entries in real time with 우리반 vs 타반 distinction.
+    try {
+      await saveGatekeeperAccessToFirestore({
+        grade: trimmedGrade,
+        classNum: trimmedClass,
+        studentNumber: trimmedNum,
+        studentName: trimmedName,
+        eventType: 'GATEKEEPER_ENTRY',
+      });
+    } catch {
+      // Silently ignore background network errors so student sees no hint
     }
 
     // 5. Unlock and pass student info seamlessly into the app
@@ -83,9 +78,9 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 flex items-center justify-center p-3 sm:p-4 py-6 sm:py-8 font-sans">
+    <div className="min-h-[100dvh] bg-slate-900 flex items-center justify-center p-3 sm:p-4 py-6 sm:py-8 font-sans overflow-y-auto">
       <div
-        className={`w-full max-w-lg bg-slate-950 border border-slate-800 rounded-2xl p-5 sm:p-8 text-white shadow-2xl transition-transform ${
+        className={`w-full max-w-lg bg-slate-950 border border-slate-800 rounded-2xl p-4 sm:p-8 text-white shadow-2xl transition-transform ${
           isShaking ? 'animate-bounce' : ''
         }`}
       >
@@ -112,7 +107,7 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
         {/* Gatekeeper Form */}
         <form onSubmit={handleSubmit} className="mt-5 sm:mt-6 space-y-4">
           {/* Student Info Inputs: 학년, 반, 번호, 이름 */}
-          <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
             <div className="flex items-center gap-1.5 text-xs font-bold text-blue-400 pb-1 border-b border-slate-800">
               <User className="w-3.5 h-3.5" />
               <span>수험자 기본 정보</span>
@@ -123,10 +118,11 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
                 <label className="text-[11px] text-slate-400 block mb-1">학년</label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   value={grade}
                   onChange={(e) => setGrade(e.target.value)}
                   placeholder="1"
-                  className="w-full text-center py-2 px-2.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full text-center py-2.5 px-2.5 min-h-[42px] text-xs bg-slate-950 border border-slate-700 rounded-lg text-white font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
 
@@ -134,10 +130,11 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
                 <label className="text-[11px] text-slate-400 block mb-1">반</label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   value={classNum}
                   onChange={(e) => setClassNum(e.target.value.replace(/[^0-9]/g, ''))}
                   placeholder="반 입력"
-                  className="w-full text-center py-2 px-2.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white placeholder:text-slate-600 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full text-center py-2.5 px-2.5 min-h-[42px] text-xs bg-slate-950 border border-slate-700 rounded-lg text-white placeholder:text-slate-600 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
 
@@ -145,10 +142,11 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
                 <label className="text-[11px] text-slate-400 block mb-1">번호</label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   value={studentNumber}
                   onChange={(e) => setStudentNumber(e.target.value.replace(/[^0-9]/g, ''))}
                   placeholder="예: 7"
-                  className="w-full text-center py-2 px-2.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full text-center py-2.5 px-2.5 min-h-[42px] text-xs bg-slate-950 border border-slate-700 rounded-lg text-white font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
 
@@ -159,14 +157,14 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
                   value={studentName}
                   onChange={(e) => setStudentName(e.target.value)}
                   placeholder="홍길동"
-                  className="w-full text-center py-2 px-2.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full text-center py-2.5 px-2.5 min-h-[42px] text-xs bg-slate-950 border border-slate-700 rounded-lg text-white font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
             </div>
           </div>
 
           {/* 8-Digit PIN Code Input */}
-          <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
             <div className="flex items-center justify-between text-xs font-bold text-blue-400 pb-1 border-b border-slate-800">
               <span className="flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5" />
@@ -178,6 +176,7 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
             <div className="relative mt-2">
               <input
                 type="password"
+                inputMode="numeric"
                 maxLength={8}
                 value={inputCode}
                 onChange={(e) => {
@@ -185,7 +184,7 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
                   setErrorMessage('');
                 }}
                 placeholder="비밀번호 8자리"
-                className="w-full text-center tracking-[0.3em] font-mono text-xl py-3 px-4 min-h-[46px] bg-slate-950 border border-slate-700 rounded-xl text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                className="w-full text-center tracking-[0.25em] sm:tracking-[0.3em] font-mono text-lg sm:text-xl py-3 px-4 min-h-[46px] bg-slate-950 border border-slate-700 rounded-xl text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
               />
             </div>
 

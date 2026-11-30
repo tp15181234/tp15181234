@@ -84,8 +84,8 @@ export const ModelingLab: React.FC = () => {
     <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
       {/* Intro Header */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
-          <div>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
+          <div className="min-w-0">
             <h2 className="text-lg sm:text-xl font-bold text-slate-900">
               실생활 문제 모델링 : [입력 / 출력 / 조건 / 변수] 구분 훈련
             </h2>
@@ -94,7 +94,7 @@ export const ModelingLab: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1.5 sm:gap-2">
+          <div className="flex flex-wrap gap-1.5 sm:gap-2 shrink-0">
             {MODELING_SCENARIOS.map((sc, idx) => (
               <button
                 key={sc.id}
