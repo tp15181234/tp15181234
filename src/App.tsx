@@ -8,18 +8,29 @@ import { MachineLearningLab } from './components/MachineLearningLab';
 import { PythonSandbox } from './components/PythonSandbox';
 import { CheatSheet } from './components/CheatSheet';
 import { NeuralNetworkLab } from './components/NeuralNetworkLab';
+import { AiFoundationLab } from './components/AiFoundationLab';
+import { ModelCompareMnistLab } from './components/ModelCompareMnistLab';
 import { PrintExamModal } from './components/PrintExamModal';
 import { AccessLock, StudentAuthInfo } from './components/AccessLock';
 import { TeacherDashboard } from './components/TeacherDashboard';
 import { GoogleAuthModal, GoogleUser, TEACHER_EMAIL } from './components/GoogleAuthModal';
-import { auth, subscribeSubmissions, subscribeAlerts } from './firebase';
+import {
+  auth,
+  subscribeSubmissions,
+  subscribeAlerts,
+  subscribeSingleSession,
+  updateActiveSessionHeartbeatInFirestore,
+  markSessionLeftInFirestore,
+} from './firebase';
 import { INITIAL_QUESTIONS } from './data/questionBank';
 import { TopicType } from './types/quiz';
-import { BookOpen, Layers, Lock, Cpu, Network } from 'lucide-react';
+import { BookOpen, Layers, Lock, Cpu, Network, Brain, Grid } from 'lucide-react';
 
 export default function App() {
-  // Password gatekeeper lock state (Code: 15181234) - Always locked on launch/refresh
+  // Password gatekeeper lock state (Code: 151800123) - Always locked on launch/refresh
   const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [kickedNotice, setKickedNotice] = useState<string | null>(null);
   const [studentInfo, setStudentInfo] = useState<StudentAuthInfo>({
     grade: '1',
     classNum: '',
@@ -110,6 +121,61 @@ export default function App() {
     };
   }, [isUnlocked, isTeacher, isAuthReady]);
 
+  // Real-time session presence heartbeat + remote kick listener
+  useEffect(() => {
+    if (!isUnlocked || !activeSessionId) return;
+
+    // 1. Listen for teacher remote kick (`status === 'kicked'`) in real time
+    const unsubSession = subscribeSingleSession(
+      activeSessionId,
+      (session) => {
+        if (session && session.status === 'kicked') {
+          setIsTeacherModalOpen(false);
+          setIsPrintModalOpen(false);
+          setIsAuthModalOpen(false);
+          setActiveSessionId(null);
+          setIsUnlocked(false);
+          setKickedNotice(
+            '선생님이 보안 확인을 위해 현재 접속을 강제로 종료했습니다. 본인 정보로 다시 입장해 주세요.'
+          );
+        }
+      },
+      (err) => {
+        console.warn('Session listener note:', err.message);
+      }
+    );
+
+    // 2. Heartbeat immediately & every 15s + when tab becomes visible
+    updateActiveSessionHeartbeatInFirestore(activeSessionId, currentTab).catch(() => {});
+    const hbInterval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        updateActiveSessionHeartbeatInFirestore(activeSessionId, currentTab).catch(() => {});
+      }
+    }, 15000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        updateActiveSessionHeartbeatInFirestore(activeSessionId, currentTab).catch(() => {});
+      }
+    };
+
+    const handlePageLeave = () => {
+      markSessionLeftInFirestore(activeSessionId, currentTab).catch(() => {});
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageLeave);
+    window.addEventListener('beforeunload', handlePageLeave);
+
+    return () => {
+      unsubSession();
+      clearInterval(hbInterval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageLeave);
+      window.removeEventListener('beforeunload', handlePageLeave);
+    };
+  }, [isUnlocked, activeSessionId, currentTab]);
+
   const handleLogin = (user: GoogleUser) => {
     setCurrentUser(user);
   };
@@ -125,20 +191,28 @@ export default function App() {
   };
 
   const handleLock = () => {
+    if (activeSessionId) {
+      markSessionLeftInFirestore(activeSessionId, currentTab).catch(() => {});
+    }
     try {
       localStorage.removeItem('class_exam_pass_1_5');
     } catch {
       // Ignore
     }
+    setActiveSessionId(null);
     setIsUnlocked(false);
   };
 
-  // If locked, render the 15181234 security PIN gatekeeper screen
+  // If locked, render the 151800123 security PIN gatekeeper screen
   if (!isUnlocked) {
     return (
       <AccessLock
-        onUnlock={(info) => {
+        kickedNotice={kickedNotice}
+        onClearKickedNotice={() => setKickedNotice(null)}
+        onUnlock={(info, sessionId) => {
           setStudentInfo(info);
+          setActiveSessionId(sessionId);
+          setKickedNotice(null);
           setIsUnlocked(true);
         }}
       />
@@ -170,95 +244,112 @@ export default function App() {
       />
 
       {/* Main Content Viewport */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6 overflow-x-hidden">
-        {/* Hero Banner Area for 1학년 5반 (그림 없이 깔끔한 디자인) */}
+      <main
+        className={`flex-1 max-w-7xl w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 sm:space-y-5 overflow-x-hidden ${
+          isPrintModalOpen ? 'print:hidden' : ''
+        }`}
+      >
+        {/* Hero Banner Area for 1학년 5반 */}
         {currentTab === 'exam' && (
-          <div className="rounded-2xl bg-slate-900 text-white border border-slate-800 p-4 sm:p-6 lg:p-10 shadow-md space-y-5 sm:space-y-6">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="space-y-2 min-w-0">
-                {/* Clean unboxed metadata with dot separators */}
-                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-blue-400 font-medium">
-                  <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-semibold border border-blue-400/30">
-                    1학년 5반 전용
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>고등학교 정규 50분 실전 시험</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="truncate max-w-[220px] sm:max-w-none">선생님 채점 시스템 연동</span>
-                </div>
-
-                <h1 className="text-xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white text-balance leading-tight">
-                  1학년 5반 정보 기말고사 완벽 대비
-                </h1>
-
-                <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
-                  우리가 배운 <strong>자연어 처리</strong>, <strong>기계학습 (지도·비지도·강화학습)</strong>, <strong>인공신경망·딥러닝 (ANN·퍼셉트론·MLP·DNN)</strong>, <strong>순서도 5대 기호</strong>, <strong>실생활 모델링 (입력·출력·조건·변수 구분)</strong>, 그리고 <strong>파이썬</strong>을 한 번에 정리하고 실전 문제로 마스터하세요!
-                </p>
+          <div className="rounded-2xl bg-slate-900 text-white border border-slate-800 p-4 sm:p-6 shadow-md space-y-4">
+            <div className="space-y-2.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-blue-400 font-medium">
+                <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-semibold border border-blue-400/30">
+                  1학년 5반 전용
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>60분 제한 실전 시험</span>
+                <span aria-hidden="true">·</span>
+                <span>선생님 채점 시스템 연동</span>
               </div>
 
-              {/* Action buttons - balanced on phone (col-span-2 for 5th) and tablet */}
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
-                <button
-                  onClick={() => setCurrentTab('topics')}
-                  className="px-3.5 py-2.5 text-xs font-semibold text-slate-900 bg-white rounded-lg hover:bg-slate-100 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[42px]"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span>단원별 문제 풀기</span>
-                </button>
+              <h1 className="text-lg sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-white leading-tight">
+                1학년 5반 정보 기말고사 완벽 대비
+              </h1>
 
-                <button
-                  onClick={() => setCurrentTab('ann')}
-                  className="px-3.5 py-2.5 text-xs font-semibold text-white bg-violet-600 rounded-lg hover:bg-violet-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[42px]"
-                >
-                  <Network className="w-3.5 h-3.5 shrink-0" />
-                  <span>인공신경망·딥러닝</span>
-                </button>
+              <p className="text-xs sm:text-sm text-slate-300 max-w-3xl leading-relaxed">
+                <strong>프로그래밍·AI 기초</strong>, <strong>인공신경망·딥러닝(ReLU·Sigmoid)</strong>, <strong>신경망모델·MNIST·KERAS</strong>, <strong>순서도·실생활 모델링</strong>, 그리고 <strong>파이썬</strong>까지 한 번에 정리하고 실전 문제로 마스터하세요!
+              </p>
+            </div>
 
-                <button
-                  onClick={() => setCurrentTab('ml')}
-                  className="px-3.5 py-2.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[42px]"
-                >
-                  <Cpu className="w-3.5 h-3.5 shrink-0" />
-                  <span>기계학습 판별소</span>
-                </button>
+            {/* Action buttons - clean responsive grid across phone, tablet, laptop, desktop */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+              <button
+                onClick={() => setCurrentTab('topics')}
+                className="px-3 py-2.5 text-xs font-semibold text-slate-900 bg-white rounded-lg hover:bg-slate-100 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[40px]"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <span className="truncate">단원별 문제 풀기</span>
+              </button>
 
-                <button
-                  onClick={() => setCurrentTab('modeling')}
-                  className="px-3.5 py-2.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[42px]"
-                >
-                  <Layers className="w-3.5 h-3.5 shrink-0" />
-                  <span>입·출·조·변 훈련소</span>
-                </button>
+              <button
+                onClick={() => setCurrentTab('foundation')}
+                className="px-3 py-2.5 text-xs font-semibold text-white bg-sky-600 rounded-lg hover:bg-sky-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[40px]"
+              >
+                <Brain className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">프로그래밍·AI 기초</span>
+              </button>
 
-                <button
-                  onClick={() => setCurrentTab('cheatsheet')}
-                  className="col-span-2 sm:col-span-1 px-3.5 py-2.5 text-xs font-semibold text-slate-200 bg-slate-800 border border-slate-700 rounded-lg hover:bg-slate-700 transition-colors flex items-center justify-center gap-1.5 min-h-[42px]"
-                >
-                  <span>벼락치기 요점노트</span>
-                </button>
-              </div>
+              <button
+                onClick={() => setCurrentTab('ann')}
+                className="px-3 py-2.5 text-xs font-semibold text-white bg-violet-600 rounded-lg hover:bg-violet-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[40px]"
+              >
+                <Network className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">인공신경망·딥러닝</span>
+              </button>
+
+              <button
+                onClick={() => setCurrentTab('models')}
+                className="px-3 py-2.5 text-xs font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[40px]"
+              >
+                <Grid className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">신경망모델·MNIST</span>
+              </button>
+
+              <button
+                onClick={() => setCurrentTab('modeling')}
+                className="px-3 py-2.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[40px]"
+              >
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">입·출·조·변 훈련소</span>
+              </button>
+
+              <button
+                onClick={() => setCurrentTab('ml')}
+                className="px-3 py-2.5 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs min-h-[40px]"
+              >
+                <Cpu className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">기계학습 판별소</span>
+              </button>
+
+              <button
+                onClick={() => setCurrentTab('cheatsheet')}
+                className="col-span-2 sm:col-span-1 lg:col-span-2 px-3 py-2.5 text-xs font-semibold text-slate-200 bg-slate-800 border border-slate-700 rounded-lg hover:bg-slate-700 transition-colors flex items-center justify-center gap-1.5 min-h-[40px]"
+              >
+                <span className="truncate">벼락치기 요점노트 바로가기</span>
+              </button>
             </div>
 
             {/* 3 Curriculum Highlight Pillar Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3 pt-4 border-t border-slate-800 text-xs">
-              <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
-                <div className="font-bold text-blue-400">01. 자연어 처리 · 기계학습 · 딥러닝</div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-3 border-t border-slate-800 text-xs">
+              <div className="p-3 sm:p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
+                <div className="font-bold text-blue-400">01. AI 기초 · 기계학습 · 신경망·MNIST</div>
                 <p className="text-slate-400 leading-relaxed text-[11px]">
-                  자연어 처리, 기계학습(지도·비지도·강화)과 인공신경망(ANN, 퍼셉트론, 입력·은닉·출력층, 가중치, 활성화 함수, MLP, DNN, 딥러닝) 완벽 대응.
+                  인간 vs 기계학습, ReLU·Sigmoid, 딥러닝 활용, ANN·DNN·CNN·KNN, MNIST(28×28, 0~255, 8비트), KERAS 완벽 대응.
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
-                <div className="font-bold text-emerald-400">02. 실생활 문제 모델링</div>
+              <div className="p-3 sm:p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
+                <div className="font-bold text-emerald-400">02. 순서도 · 실생활 문제 모델링</div>
                 <p className="text-slate-400 leading-relaxed text-[11px]">
-                  다양한 실생활 주제(영화관, 에어컨, 자판기, 교통카드)에서 [입력], [출력], [조건], [변수]를 혼동 없이 분류하기.
+                  1~10 합, 자판기, 구구단 순서도와 라면·영화관·자판기 등의 [입력·출력·조건·변수] 구분하기.
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+              <div className="p-3 sm:p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
                 <div className="font-bold text-amber-400">03. 파이썬 문법과 단골 함정</div>
                 <p className="text-slate-400 leading-relaxed text-[11px]">
-                  print, input의 문자열(str) 특성, int/float 변환, if/elif/else 들여쓰기, for문의 range(stop) 규칙 및 while 루프 탈출 조건.
+                  print, input의 문자열(str) 특성, int/float 변환, 자판기 if/elif/else, 구구단 for range(1, 10) 완벽 마스터.
                 </p>
               </div>
             </div>
@@ -287,6 +378,12 @@ export default function App() {
           />
         )}
 
+        {currentTab === 'foundation' && (
+          <AiFoundationLab onNavigateTab={(tab) => setCurrentTab(tab)} />
+        )}
+
+        {currentTab === 'models' && <ModelCompareMnistLab />}
+
         {currentTab === 'modeling' && <ModelingLab />}
 
         {currentTab === 'ml' && (
@@ -307,7 +404,7 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-200 bg-white py-6 mt-12 text-center text-xs text-slate-500">
+      <footer className="border-t border-slate-200 bg-white py-6 mt-12 text-center text-xs text-slate-500 print:hidden">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="font-bold text-slate-700">1학년 5반 정보 기말고사</span>

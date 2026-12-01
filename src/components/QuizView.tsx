@@ -42,8 +42,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const [aiExplanation, setAiExplanation] = useState<Record<string, string>>({});
   const [loadingAi, setLoadingAi] = useState<Record<string, boolean>>({});
 
-  // Timer for exam mode (고등학교 정규 시험시간 50분)
-  const [secondsLeft, setSecondsLeft] = useState(50 * 60); // 50 minutes
+  // Timer for exam mode (실전 시험시간 60분)
+  const [secondsLeft, setSecondsLeft] = useState(60 * 60); // 60 minutes
   const [timerActive, setTimerActive] = useState(false);
   const [isExamStarted, setIsExamStarted] = useState(false);
 
@@ -66,19 +66,10 @@ export const QuizView: React.FC<QuizViewProps> = ({
   }, [initialStudentInfo]);
 
   useEffect(() => {
-    let interval: any = null;
-    if (mode === 'exam' && isExamStarted && timerActive && !examFinished) {
-      interval = setInterval(() => {
-        setSecondsLeft((prev) => {
-          if (prev <= 1) {
-            clearInterval(interval);
-            handleFinishExam();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
+    if (mode !== 'exam' || !isExamStarted || !timerActive || examFinished) return;
+    const interval = setInterval(() => {
+      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
     return () => clearInterval(interval);
   }, [mode, isExamStarted, timerActive, examFinished]);
 
@@ -90,7 +81,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     setExamFinished(false);
     setOnlyWrongNotes(false);
     setAiExplanation({});
-    setSecondsLeft(50 * 60);
+    setSecondsLeft(60 * 60);
     setTimerActive(false);
     setIsExamStarted(false);
   }, [mode, selectedTopicFilter]);
@@ -108,7 +99,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     // 2. 시험 시작: 불필요한 중복 이메일 알림 없이 즉시 시험 타이머 및 풀이 시작
     setIsExamStarted(true);
     setTimerActive(true);
-    setSecondsLeft(50 * 60);
+    setSecondsLeft(60 * 60);
     setCurrentIndex(0);
   };
 
@@ -118,7 +109,25 @@ export const QuizView: React.FC<QuizViewProps> = ({
       )
     : filteredQuestions;
 
-  const currentQ = activeQuestions[currentIndex];
+  const safeIndex =
+    activeQuestions.length > 0
+      ? Math.min(Math.max(0, currentIndex), activeQuestions.length - 1)
+      : 0;
+  const currentQ = activeQuestions[safeIndex];
+
+  useEffect(() => {
+    if (currentIndex !== safeIndex) {
+      setCurrentIndex(safeIndex);
+    }
+  }, [currentIndex, safeIndex]);
+
+  const triggerConfetti = (opts: Parameters<typeof confetti>[0]) => {
+    try {
+      confetti(opts);
+    } catch {
+      // Ignore canvas/confetti failures in restricted environments
+    }
+  };
 
   const handleSelectChoice = (choiceIdx: number) => {
     if (!currentQ || (mode === 'topics' && submitted[currentQ.id])) return;
@@ -134,7 +143,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
         [currentQ.id]: true,
       }));
       if (choiceIdx === currentQ.correctIndex) {
-        confetti({
+        triggerConfetti({
           particleCount: 50,
           spread: 50,
           origin: { y: 0.7 },
@@ -160,7 +169,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
     setIsSubmitting(true);
     try {
-      const timeSpent = Math.max(1, 50 * 60 - secondsLeft);
+      const timeSpent = Math.max(1, 60 * 60 - secondsLeft);
       const topicScores: Record<string, { correct: number; total: number }> = {};
       filteredQuestions.forEach((q) => {
         if (!topicScores[q.topic]) {
@@ -206,7 +215,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     const ratio = correctNum / (filteredQuestions.length || 1);
 
     if (ratio >= 0.8) {
-      confetti({
+      triggerConfetti({
         particleCount: 120,
         spread: 70,
         origin: { y: 0.5 },
@@ -220,6 +229,13 @@ export const QuizView: React.FC<QuizViewProps> = ({
       setShowSubmitModal(true);
     }
   };
+
+  // Auto-submit when 60-minute countdown hits 0 cleanly outside state updater
+  useEffect(() => {
+    if (mode === 'exam' && isExamStarted && timerActive && !examFinished && secondsLeft === 0) {
+      handleFinishExam();
+    }
+  });
 
   const handleSendSubmissionToServer = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -245,8 +261,11 @@ export const QuizView: React.FC<QuizViewProps> = ({
           topic: q.topic,
         }),
       });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
       const data = await res.json();
-      if (data.explanation) {
+      if (data && typeof data.explanation === 'string' && data.explanation.trim()) {
         setAiExplanation((prev) => ({ ...prev, [q.id]: data.explanation }));
       } else {
         setAiExplanation((prev) => ({
@@ -280,9 +299,11 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
   const topicsList: { label: string; value: TopicType | 'all' }[] = [
     { label: '전체 단원', value: 'all' },
+    { label: '프로그래밍·AI 기초', value: '프로그래밍·AI 기초' },
     { label: '자연어 처리', value: '자연어 처리' },
     { label: '기계학습', value: '기계학습' },
     { label: '인공신경망·딥러닝', value: '인공신경망·딥러닝' },
+    { label: '신경망모델·MNIST', value: '신경망모델·MNIST' },
     { label: '순서도 도형', value: '순서도 도형' },
     { label: '실생활 모델링', value: '실생활 모델링' },
     { label: '파이썬 입출력·자료형', value: '파이썬 입출력·자료형' },
@@ -290,7 +311,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     { label: 'for·while 반복문', value: 'for·while 반복문' },
   ];
 
-  if (!currentQ && activeQuestions.length === 0) {
+  if (!currentQ) {
     return (
       <div className="max-w-4xl mx-auto p-12 text-center bg-white rounded-xl border border-slate-200">
         <Award className="w-12 h-12 text-blue-600 mx-auto mb-3" />
@@ -301,7 +322,10 @@ export const QuizView: React.FC<QuizViewProps> = ({
           단원 필터를 변경하거나 전체 문제로 돌아가 보세요.
         </p>
         <button
-          onClick={() => setOnlyWrongNotes(false)}
+          onClick={() => {
+            setOnlyWrongNotes(false);
+            setCurrentIndex(0);
+          }}
           className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
         >
           전체 문제 다시 보기
@@ -327,8 +351,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
             </h1>
 
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              실제 고등학교 시험 환경과 동일한 <strong className="text-slate-900">50분 제한 시간</strong>으로 진행됩니다.<br />
-              <strong className="text-blue-600 font-bold">‘시험 시작하기’</strong> 버튼을 눌러야 50분 타이머가 작동하고 문제를 열람 및 풀이할 수 있습니다.
+              실제 시험 환경과 동일한 <strong className="text-slate-900">60분 제한 시간</strong>으로 진행됩니다.<br />
+              <strong className="text-blue-600 font-bold">‘시험 시작하기’</strong> 버튼을 눌러야 60분 타이머가 작동하고 문제를 열람 및 풀이할 수 있습니다.
             </p>
           </div>
 
@@ -339,8 +363,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <div className="text-xs text-slate-500 font-medium">시험 시간</div>
-              <div className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">50분 (카운트다운)</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">고등학교 정규 시험 시간</div>
+              <div className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">60분 (카운트다운)</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">실전 모의고사 제한 시간</div>
             </div>
 
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 sm:p-4 text-center">
@@ -463,23 +487,27 @@ export const QuizView: React.FC<QuizViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600">
               <div className="flex items-center gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-100">
                 <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-                <span>1. 자연어 처리 (언어 차이, 토큰화, 불용어)</span>
+                <span>1. 프로그래밍·AI 기초 (인간 vs 기계학습, 알고리즘·의사코드·코딩, 기계학습 유형·사례)</span>
               </div>
               <div className="flex items-center gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-100">
                 <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-                <span>2. 기계학습 (지도: 분류·회귀 / 비지도: 군집화(k평균·kNN)·연관규칙 / 강화학습: 보상)</span>
+                <span>2. 자연어 처리 · 기계학습 (지도·비지도·강화학습)</span>
               </div>
               <div className="flex items-center gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-100">
                 <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-                <span>3. 순서도 5대 도형 (타원, 평행사변형, 물결 직사각형, 직사각형, 마름모)</span>
+                <span>3. 인공신경망·딥러닝 (퍼셉트론, 은닉층, ReLU vs Sigmoid, 딥러닝 활용 분야)</span>
               </div>
               <div className="flex items-center gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-100">
                 <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-                <span>4. 실생활 모델링 (주제별 입력, 출력, 조건, 변수 구분)</span>
+                <span>4. 신경망모델·MNIST (ANN·DNN·CNN·KNN, KERAS, 28×28, 0~255, 8비트)</span>
               </div>
-              <div className="flex items-center gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-100 sm:col-span-2">
+              <div className="flex items-center gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-100">
                 <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-                <span>5. 파이썬 기초 (print, input, int/str/float, if/elif/else, for/while)</span>
+                <span>5. 순서도 &amp; 실생활 모델링 (1~10 합, 자판기, 구구단, 라면 등 입·출·조·변)</span>
+              </div>
+              <div className="flex items-center gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-100">
+                <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
+                <span>6. 파이썬 기초 (print, input, int/float, 자판기 if문, 구구단 for/while)</span>
               </div>
             </div>
           </div>
@@ -498,14 +526,14 @@ export const QuizView: React.FC<QuizViewProps> = ({
               <Clock className="w-5 h-5 shrink-0" />
               <span className="truncate">
                 {isStudentInfoComplete
-                  ? `${grade}학년 ${classNum}반 ${studentName} - 기말고사 시작하기 (50분)`
+                  ? `${grade}학년 ${classNum}반 ${studentName} - 기말고사 시작하기 (60분)`
                   : '학년, 반, 번호, 이름을 먼저 입력해 주세요'}
               </span>
               <ArrowRight className="w-5 h-5 shrink-0" />
             </button>
             <p className="text-xs text-slate-400">
               {isStudentInfoComplete
-                ? "※ '시험 시작하기'를 누르면 50분 제한 시간 카운트다운과 함께 문제 풀이가 시작됩니다."
+                ? "※ '시험 시작하기'를 누르면 60분 제한 시간 카운트다운과 함께 문제 풀이가 시작됩니다."
                 : "※ 수험자 정보를 모두 입력해야 시작 버튼이 활성화됩니다."}
             </p>
           </div>
@@ -517,15 +545,15 @@ export const QuizView: React.FC<QuizViewProps> = ({
   return (
     <div className="max-w-5xl mx-auto space-y-4 sm:space-y-6">
       {/* Top Banner & Filters */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
+      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <span className="text-xs font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
                 {mode === 'exam' ? '1학년 5반 기말 실전 모의고사' : '단원별 집중 문제풀이'}
               </span>
               <span className="text-xs text-slate-500">
-                총 {filteredQuestions.length}문항 · 제한시간 50분
+                총 {filteredQuestions.length}문항 · 제한시간 60분
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-1">
@@ -536,7 +564,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
           </div>
 
           {/* Mode Controls */}
-          {mode === 'exam' ? (
+          {mode === 'exam' && (
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
               <div className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-50 text-blue-900 text-xs font-mono font-bold border border-blue-200 min-h-[38px]">
                 <Clock className="w-3.5 h-3.5 text-blue-600" />
@@ -554,7 +582,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   onClick={() => {
                     setUserAnswers({});
                     setExamFinished(false);
-                    setSecondsLeft(50 * 60);
+                    setSecondsLeft(60 * 60);
                     setTimerActive(false);
                     setIsExamStarted(false);
                     setSubmittedToTeacher(false);
@@ -566,25 +594,27 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 </button>
               )}
             </div>
-          ) : (
-            /* Topic filter tabs - min-w-0 prevents flex overflow on tablet/phone */
-            <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none min-w-0 w-full lg:w-auto lg:max-w-[60%]">
-              {topicsList.map((t) => (
-                <button
-                  key={t.value}
-                  onClick={() => onFilterTopic && onFilterTopic(t.value)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 transition-colors min-h-[36px] ${
-                    selectedTopicFilter === t.value
-                      ? 'bg-blue-600 text-white font-semibold shadow-xs'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
           )}
         </div>
+
+        {/* Topic filter tabs on full-width wrapping row so all 11 topics stay crisp on all screens */}
+        {mode === 'topics' && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-3 border-t border-slate-100">
+            {topicsList.map((t) => (
+              <button
+                key={t.value}
+                onClick={() => onFilterTopic && onFilterTopic(t.value)}
+                className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-colors min-h-[34px] ${
+                  selectedTopicFilter === t.value
+                    ? 'bg-blue-600 text-white font-semibold shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Exam Finished Score Banner */}
         {mode === 'exam' && examFinished && (
@@ -638,7 +668,10 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 )}
 
                 <button
-                  onClick={() => setOnlyWrongNotes(!onlyWrongNotes)}
+                  onClick={() => {
+                    setOnlyWrongNotes((prev) => !prev);
+                    setCurrentIndex(0);
+                  }}
                   className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors min-h-[38px] ${
                     onlyWrongNotes
                       ? 'bg-red-600 text-white'
@@ -656,20 +689,20 @@ export const QuizView: React.FC<QuizViewProps> = ({
       {/* Main Question Card & OMR Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         {/* Question Body (8 cols) */}
-        <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-8 min-w-0 bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
           <div>
             {/* Question Meta */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 text-xs">
               <div className="flex items-center gap-2">
                 <span className="font-bold text-blue-600 font-mono text-sm">
-                  Q{currentIndex + 1}.
+                  Q{safeIndex + 1}.
                 </span>
                 <span className="font-medium text-slate-700">[{currentQ.topic}]</span>
                 <span className="text-slate-400">·</span>
                 <span className="text-slate-500 font-medium">난이도: {currentQ.difficulty}</span>
               </div>
               <span className="text-slate-500 font-mono text-xs">
-                {currentIndex + 1} / {activeQuestions.length}
+                {safeIndex + 1} / {activeQuestions.length}
               </span>
             </div>
 
@@ -788,7 +821,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
           <div className="flex items-center justify-between pt-4 mt-5 sm:mt-6 border-t border-slate-100 gap-2">
             <button
               onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
-              disabled={currentIndex === 0}
+              disabled={safeIndex === 0}
               className="px-4 py-2.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40 flex items-center gap-1.5 min-h-[44px]"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -801,7 +834,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   Math.min(activeQuestions.length - 1, prev + 1)
                 )
               }
-              disabled={currentIndex === activeQuestions.length - 1}
+              disabled={safeIndex >= activeQuestions.length - 1}
               className="px-5 py-2.5 text-xs font-bold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-40 flex items-center gap-1.5 shadow-xs min-h-[44px]"
             >
               <span>다음 문제</span>
@@ -811,7 +844,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
         </div>
 
         {/* Right: OMR Navigator (4 cols) */}
-        <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3 sm:space-y-4">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3 sm:space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100 text-xs">
             <span className="font-bold text-slate-800">문항 바로가기 (OMR)</span>
             <span className="text-slate-500 font-mono text-[11px]">
@@ -822,7 +855,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
           {/* OMR Grid of buttons - Phone 5 cols, Tablet 8-10 cols, Desktop sidebar 5 cols */}
           <div className="grid grid-cols-5 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-5 gap-1.5 sm:gap-2 max-h-[300px] overflow-y-auto p-1">
             {activeQuestions.map((q, idx) => {
-              const isCurrent = idx === currentIndex;
+              const isCurrent = idx === safeIndex;
               const hasAnswered = userAnswers[q.id] !== undefined;
               const isExamDone = mode === 'exam' && examFinished;
               const isTopicDone = mode === 'topics' && submitted[q.id];

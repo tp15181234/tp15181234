@@ -30,7 +30,7 @@ export const PrintExamModal: React.FC<PrintExamModalProps> = ({
               1학년 5반 시험지 인쇄 및 PDF 저장
             </span>
             <span className="hidden sm:inline text-xs text-slate-500 shrink-0">
-              (총 {questions.length}문항 · 제한시간 50분)
+              (총 {questions.length}문항 · 제한시간 60분)
             </span>
           </div>
 
@@ -81,7 +81,7 @@ export const PrintExamModal: React.FC<PrintExamModalProps> = ({
               {examTitle}
             </h1>
             <div className="mt-3 pt-3 border-t-2 border-slate-900 flex flex-wrap items-center justify-between text-xs font-bold text-slate-800 gap-2">
-              <span>과목: 정보 (파이썬·순서도·실생활모델링·자연어처리)</span>
+              <span>과목: 정보 (프로그래밍·AI·순서도·모델링·파이썬·신경망)</span>
               <span>배점: 각 문항 동일</span>
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <span>학년: 1</span>
@@ -95,7 +95,7 @@ export const PrintExamModal: React.FC<PrintExamModalProps> = ({
           {/* Notice */}
           <div className="text-[11px] text-slate-600 mb-6 pb-2 border-b border-slate-300 flex flex-wrap justify-between items-center gap-1">
             <span>※ 문제지의 각 문항을 잘 읽고 정답을 고르시오. (총 {questions.length}문항)</span>
-            <span>제한시간: 50분 (고등학교 정규 시험)</span>
+            <span>제한시간: 60분 (기말 실전 평가)</span>
           </div>
 
           {/* Question List */}

@@ -130,7 +130,12 @@ export function executeEducationalPython(
 
       // Handle input()
       if (isEntirelyCall(trimmed, 'input')) {
-        const val = inputCursor < userInputs.length ? userInputs[inputCursor++] : '0';
+        if (inputCursor >= userInputs.length || userInputs[inputCursor].trim() === '') {
+          throw new Error(
+            `입력(input) 대기 중: 아래 '사용자 input() 직접 입력' 칸에서 ${inputCursor + 1}번째 값을 직접 입력한 뒤 [코드 실행]을 눌러주세요!`
+          );
+        }
+        const val = userInputs[inputCursor++];
         return { value: String(val), isFloat: false }; // input is always str
       }
 
@@ -330,16 +335,22 @@ export function executeEducationalPython(
           continue;
         }
 
-        // Variable assignment (e.g. x = 10, total = total + i)
-        if (trimmed.includes('=') && !trimmed.startsWith('if') && !trimmed.startsWith('while') && !trimmed.startsWith('for')) {
-          const eqIdx = trimmed.indexOf('=');
-          const left = trimmed.slice(0, eqIdx).trim();
-          const right = trimmed.slice(eqIdx + 1).trim();
+        // Variable assignment (e.g. x = 10, total = total + i, total += 1)
+        const assignMatch = trimmed.match(/^([a-zA-Z_]\w*)\s*([+\-*]?)=\s*(.+)$/);
+        if (
+          assignMatch &&
+          !trimmed.includes('==') &&
+          !/^(if|elif|else|while|for)\b/.test(trimmed) &&
+          !trimmed.startsWith('print(') &&
+          !trimmed.startsWith('input(')
+        ) {
+          const left = assignMatch[1];
+          const op = assignMatch[2];
+          const right = assignMatch[3].trim();
 
           // Handle +=, -=, *=
-          if (left.endsWith('+') || left.endsWith('-') || left.endsWith('*')) {
-            const op = left.slice(-1);
-            const varName = left.slice(0, -1).trim();
+          if (op === '+' || op === '-' || op === '*') {
+            const varName = left;
             const res = evalPy(right);
             if (op === '+') memory[varName] = (memory[varName] || 0) + res.value;
             if (op === '-') memory[varName] = (memory[varName] || 0) - res.value;
@@ -403,9 +414,13 @@ export function executeEducationalPython(
             const checkIndent = checkRaw.search(/\S/);
             if (checkIndent !== indent) break;
 
-            const checkTrimmed = checkRaw.trim();
-            if (checkTrimmed.startsWith('elif ')) {
-              const elifCond = checkTrimmed.slice(4).replace(/:$/, '').trim();
+            const checkTrimmed = stripInlineComment(checkRaw.trim());
+            if (checkTrimmed.startsWith('elif ') || checkTrimmed.startsWith('elif(')) {
+              const elifMatch =
+                checkTrimmed.match(/^elif\s+(.*):$/) || checkTrimmed.match(/^elif\((.*)\):$/);
+              const elifCond = elifMatch
+                ? elifMatch[1].trim()
+                : checkTrimmed.slice(4).replace(/:$/, '').trim();
               let elifBlockEnd = idx + 1;
               while (elifBlockEnd < end) {
                 const nextRaw = lines[elifBlockEnd];
@@ -485,11 +500,13 @@ export function executeEducationalPython(
             if (stepVal > 0) {
               for (let v = startVal; v < stopVal; v += stepVal) {
                 memory[varName] = v;
+                varTypes[varName] = 'int';
                 runLines(idx + 1, loopEnd, indent + 1);
               }
             } else if (stepVal < 0) {
               for (let v = startVal; v > stopVal; v += stepVal) {
                 memory[varName] = v;
+                varTypes[varName] = 'int';
                 runLines(idx + 1, loopEnd, indent + 1);
               }
             }

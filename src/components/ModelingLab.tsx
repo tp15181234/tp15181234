@@ -67,11 +67,15 @@ export const ModelingLab: React.FC = () => {
       (item) => assignments[item.id] === item.category
     );
     if (allCorrect) {
-      confetti({
-        particleCount: 80,
-        spread: 60,
-        origin: { y: 0.6 },
-      });
+      try {
+        confetti({
+          particleCount: 80,
+          spread: 60,
+          origin: { y: 0.6 },
+        });
+      } catch {
+        // Ignore
+      }
     }
   };
 
@@ -84,7 +88,7 @@ export const ModelingLab: React.FC = () => {
     <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
       {/* Intro Header */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
+        <div className="flex flex-col gap-3 pb-3 sm:pb-4 border-b border-slate-100">
           <div className="min-w-0">
             <h2 className="text-lg sm:text-xl font-bold text-slate-900">
               실생활 문제 모델링 : [입력 / 출력 / 조건 / 변수] 구분 훈련
@@ -94,7 +98,7 @@ export const ModelingLab: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex flex-wrap gap-1.5 sm:gap-2">
             {MODELING_SCENARIOS.map((sc, idx) => (
               <button
                 key={sc.id}
@@ -128,7 +132,7 @@ export const ModelingLab: React.FC = () => {
       {/* Main Interactive Sorting Area */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         {/* Left: Unassigned / Assignment Cards (5 cols) */}
-        <div className="lg:col-span-5 space-y-3">
+        <div className="lg:col-span-5 min-w-0 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-800">
               분류할 항목 카드 ({scenario.items.length}개)
@@ -240,7 +244,7 @@ export const ModelingLab: React.FC = () => {
         </div>
 
         {/* Right: 4 Buckets Preview & Python Translation (7 cols) */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="lg:col-span-7 min-w-0 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {CATEGORIES.map((cat) => {
               const assignedItems = scenario.items.filter(

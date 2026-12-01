@@ -24,7 +24,7 @@ interface NeuralNetworkLabProps {
 }
 
 type ArchMode = 'single' | 'mlp' | 'dnn';
-type ActivationMode = 'step' | 'relu';
+type ActivationMode = 'step' | 'sigmoid' | 'relu';
 
 export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTab }) => {
   const [activeTab, setActiveTab] = useState<'concepts' | 'speedQuiz'>('concepts');
@@ -39,12 +39,15 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
   const [activationMode, setActivationMode] = useState<ActivationMode>('step');
 
   const weightedSum = Number((x1 * w1 + x2 * w2).toFixed(2));
+  const netInput = Number((weightedSum - threshold).toFixed(2));
   const activationOutput =
     activationMode === 'step'
       ? weightedSum >= threshold
         ? 1
         : 0
-      : Math.max(0, Number((weightedSum - threshold).toFixed(2)));
+      : activationMode === 'sigmoid'
+      ? Number((1 / (1 + Math.exp(-netInput * 2))).toFixed(3))
+      : Math.max(0, netInput);
 
   // Speed Quiz State
   const [quizIdx, setQuizIdx] = useState(0);
@@ -52,15 +55,24 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
   const [quizScore, setQuizScore] = useState(0);
   const [quizFinished, setQuizFinished] = useState(false);
 
-  const currentQuiz = NN_SPEED_QUIZ_LIST[quizIdx];
+  const safeQuizIdx = Math.min(Math.max(0, quizIdx), NN_SPEED_QUIZ_LIST.length - 1);
+  const currentQuiz = NN_SPEED_QUIZ_LIST[safeQuizIdx];
+
+  const safeConfetti = (opts: Parameters<typeof confetti>[0]) => {
+    try {
+      confetti(opts);
+    } catch {
+      // Ignore
+    }
+  };
 
   const handleAnswerQuiz = (choice: string) => {
-    if (quizAnswers[quizIdx]) return;
+    if (!currentQuiz || quizAnswers[safeQuizIdx]) return;
     const isCorrect = choice === currentQuiz.correctAnswer;
-    setQuizAnswers((prev) => ({ ...prev, [quizIdx]: choice }));
+    setQuizAnswers((prev) => ({ ...prev, [safeQuizIdx]: choice }));
     if (isCorrect) {
       setQuizScore((prev) => prev + 1);
-      confetti({
+      safeConfetti({
         particleCount: 40,
         spread: 45,
         origin: { y: 0.7 },
@@ -69,12 +81,12 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
   };
 
   const handleNextQuiz = () => {
-    if (quizIdx < NN_SPEED_QUIZ_LIST.length - 1) {
+    if (safeQuizIdx < NN_SPEED_QUIZ_LIST.length - 1) {
       setQuizIdx((prev) => prev + 1);
     } else {
       setQuizFinished(true);
       if (quizScore >= NN_SPEED_QUIZ_LIST.length * 0.8) {
-        confetti({
+        safeConfetti({
           particleCount: 120,
           spread: 80,
           origin: { y: 0.5 },
@@ -140,8 +152,8 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
     <div className="max-w-5xl mx-auto space-y-4 sm:space-y-6">
       {/* Header Banner */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div>
+        <div className="flex flex-col gap-3 border-b border-slate-100 pb-4">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-violet-600 text-white flex items-center justify-center shadow-xs shrink-0">
                 <Network className="w-4 h-4" />
@@ -151,11 +163,11 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
               </h2>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              인공신경망의 구조(입력층·가중치·은닉층·출력층)와 퍼셉트론, 활성화 함수, 다층 퍼셉트론(MLP), 심층 신경망(DNN), 딥러닝을 완벽히 정리합니다.
+              인공신경망의 구조(입력층·가중치·은닉층·출력층)와 퍼셉트론, ReLU vs Sigmoid, 딥러닝 활용 분야까지 쉽게 정리합니다.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 md:flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-full md:w-auto shrink-0">
+          <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-full sm:w-auto self-start">
             <button
               onClick={() => setActiveTab('concepts')}
               className={`px-2.5 sm:px-3 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 min-h-[38px] whitespace-nowrap ${
@@ -389,6 +401,16 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
                   계단 함수 (0 또는 1)
                 </button>
                 <button
+                  onClick={() => setActivationMode('sigmoid')}
+                  className={`px-2.5 py-1.5 rounded-md font-bold border min-h-[34px] ${
+                    activationMode === 'sigmoid'
+                      ? 'bg-cyan-600 text-white border-cyan-700'
+                      : 'bg-slate-50 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  Sigmoid (0~1 S자)
+                </button>
+                <button
                   onClick={() => setActivationMode('relu')}
                   className={`px-2.5 py-1.5 rounded-md font-bold border min-h-[34px] ${
                     activationMode === 'relu'
@@ -487,9 +509,13 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
                     <>
                       가중합(<strong>{weightedSum}</strong>)이 임계값(<strong>{threshold.toFixed(1)}</strong>) 이상이면 <strong>1</strong>, 미만이면 <strong>0</strong> 출력
                     </>
+                  ) : activationMode === 'sigmoid' ? (
+                    <>
+                      Sigmoid(가중합 − θ): 0과 1 사이의 S자 확률값 = <strong>{activationOutput}</strong>
+                    </>
                   ) : (
                     <>
-                      ReLU(가중합 − θ): max(0, {(weightedSum - threshold).toFixed(2)}) = <strong>{activationOutput}</strong>
+                      ReLU(가중합 − θ): max(0, {netInput.toFixed(2)}) = <strong>{activationOutput}</strong>
                     </>
                   )}
                 </div>
@@ -518,7 +544,167 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
             </div>
           </div>
 
-          {/* 3. Concept Cards Grid */}
+          {/* 3. TensorFlow Playground Experiment: ReLU vs Sigmoid */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
+            <div className="border-b border-slate-100 pb-3">
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                3. 텐서플로 플레이그라운드(TensorFlow Playground) 실험: ReLU vs Sigmoid 차이
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                수업 시간에 만져보는 <strong>텐서플로 플레이그라운드</strong>에서 자주 고르는 두 가지 스위치(활성화 함수)를 쉽게 비교해 보세요.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              {/* Sigmoid Card */}
+              <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-sm text-amber-950">Sigmoid (시그모이드)</span>
+                  <span className="font-mono text-[11px] font-bold text-amber-800">결과: 0 ~ 1 사이</span>
+                </div>
+                <div className="bg-white rounded-lg border border-amber-200 p-2 flex justify-center">
+                  <svg viewBox="0 0 180 76" className="w-44 h-18">
+                    <line x1="10" y1="64" x2="170" y2="64" stroke="#cbd5e1" strokeWidth="1" />
+                    <line x1="90" y1="8" x2="90" y2="68" stroke="#cbd5e1" strokeWidth="1" />
+                    <path
+                      d="M 18 62 C 62 62, 74 38, 90 38 C 106 38, 118 14, 162 14"
+                      fill="none"
+                      stroke="#d97706"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                    />
+                    <text x="95" y="16" fontSize="9" fill="#64748b">1</text>
+                    <text x="95" y="61" fontSize="9" fill="#64748b">0</text>
+                  </svg>
+                </div>
+                <ul className="text-slate-700 space-y-1 leading-relaxed">
+                  <li>• <strong>한 줄 요약:</strong> 아무리 큰 숫자나 작은 숫자가 와도 <strong>0과 1 사이의 완만한 S자 곡선</strong>으로 꾹 눌러서 내보냅니다.</li>
+                  <li>• <strong>좋은 점:</strong> 결과가 0~1 사이여서 "합격일 확률 85%(0.85)"처럼 <strong>예/아니오 확률</strong>을 표현하기 딱 좋습니다.</li>
+                  <li>• <strong>아쉬운 점(차이점):</strong> 층을 너무 많이 쌓으면 양쪽 끝에서 신호 변화가 너무 작아져(<strong>기울기 소실</strong>) 공부가 느려집니다.</li>
+                </ul>
+              </div>
+
+              {/* ReLU Card */}
+              <div className="p-4 rounded-xl border border-cyan-200 bg-cyan-50/40 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-sm text-cyan-950">ReLU (렐루)</span>
+                  <span className="font-mono text-[11px] font-bold text-cyan-800">결과: 음수는 0, 양수는 그대로</span>
+                </div>
+                <div className="bg-white rounded-lg border border-cyan-200 p-2 flex justify-center">
+                  <svg viewBox="0 0 180 76" className="w-44 h-18">
+                    <line x1="10" y1="60" x2="170" y2="60" stroke="#cbd5e1" strokeWidth="1" />
+                    <line x1="90" y1="8" x2="90" y2="68" stroke="#cbd5e1" strokeWidth="1" />
+                    <path
+                      d="M 18 60 L 90 60 L 154 12"
+                      fill="none"
+                      stroke="#0891b2"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <text x="95" y="18" fontSize="9" fill="#64748b">y = x (0보다 클 때)</text>
+                    <text x="22" y="53" fontSize="9" fill="#64748b">0 (0 이하)</text>
+                  </svg>
+                </div>
+                <ul className="text-slate-700 space-y-1 leading-relaxed">
+                  <li>• <strong>한 줄 요약:</strong> 아주 단순해요! <strong>0 이하면 무조건 0으로 끄고, 0보다 크면 들어온 숫자 그대로</strong> 통과시킵니다.</li>
+                  <li>• <strong>좋은 점:</strong> 계산이 엄청 간단해서 학습 속도가 빠르고, 층이 깊어져도 신호가 잘 사라지지 않습니다(기울기 소실 방지).</li>
+                  <li>• <strong>어디에 쓰나요?:</strong> 요즘 딥러닝 <strong>은닉층의 기본(표준) 활성화 함수</strong>로 가장 많이 선택합니다.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Deep Learning 4 Application Fields */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
+            <div className="border-b border-slate-100 pb-3">
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                4. 딥러닝(Deep Learning) 주요 활용 분야 4가지
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                심층 신경망 기반 딥러닝이 실제로 활약하는 4대 핵심 영역입니다.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="p-3.5 rounded-xl border border-blue-200 bg-blue-50/40 space-y-1">
+                <div className="font-extrabold text-blue-950">① 컴퓨터 비전</div>
+                <p className="text-slate-600 leading-relaxed">
+                  사진·동영상에서 사물, 얼굴, 글자, 보행자를 인식하고 자율주행 자동차나 의료 영상 판독에 활용합니다.
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl border border-violet-200 bg-violet-50/40 space-y-1">
+                <div className="font-extrabold text-violet-950">② 자연어 처리</div>
+                <p className="text-slate-600 leading-relaxed">
+                  사람의 말과 글의 문맥을 이해해 기계 번역, 문서 요약, 감정 분석, AI 대화 시스템을 구현합니다.
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-1">
+                <div className="font-extrabold text-emerald-950">③ 음성 인식</div>
+                <p className="text-slate-600 leading-relaxed">
+                  마이크로 들어온 사람 목소리의 음파 데이터를 분석해 정확한 텍스트로 바꾸고 음성 비서 명령을 수행합니다.
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50/40 space-y-1">
+                <div className="font-extrabold text-rose-950">④ 생성</div>
+                <p className="text-slate-600 leading-relaxed">
+                  학습한 패턴을 토대로 기존에 없던 새로운 글, 이미지, 음악, 영상, 프로그램을 창작합니다.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* 5. Machine Learning vs Deep Learning Comparison Table */}
+          <div className="bg-white rounded-2xl border border-indigo-200 p-4 sm:p-6 shadow-xs space-y-4 overflow-hidden">
+            <div className="border-b border-indigo-100 pb-3">
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                5. 머신러닝(기계학습)과 딥러닝의 핵심 차이 한눈에 보기
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                딥러닝은 머신러닝의 한 종류이지만, <strong>누가 특징을 찾는지</strong>와 <strong>데이터·장비 규모</strong>에서 큰 차이가 있습니다.
+              </p>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse min-w-[520px]">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-900 font-bold">
+                    <th className="py-2.5 px-3">비교 기준</th>
+                    <th className="py-2.5 px-3 text-blue-700">전통적 머신러닝 (ML)</th>
+                    <th className="py-2.5 px-3 text-violet-700">딥러닝 (DL · 심층신경망)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  <tr>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">특징(힌트) 추출 방법</td>
+                    <td className="py-2.5 px-3"><strong>사람이 직접</strong> 중요한 특징을 골라 입력해 줌</td>
+                    <td className="py-2.5 px-3">여러 은닉층을 거치며 <strong>AI가 스스로</strong> 특징을 찾아냄</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">필요한 데이터 양</td>
+                    <td className="py-2.5 px-3">비교적 <strong>적은 데이터</strong>로도 잘 학습됨</td>
+                    <td className="py-2.5 px-3">수만~수억 건의 <strong>방대한 빅데이터</strong>가 필요함</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">컴퓨터 성능 · 시간</td>
+                    <td className="py-2.5 px-3">일반 CPU로도 <strong>빠르게</strong> 학습 가능</td>
+                    <td className="py-2.5 px-3">연산량이 많아 고성능 <strong>GPU</strong>와 긴 학습 시간 필요</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">결과 이유 해석</td>
+                    <td className="py-2.5 px-3">어떤 기준으로 판단했는지 <strong>설명·이해가 쉬움</strong></td>
+                    <td className="py-2.5 px-3">은닉층이 깊고 복잡해 내부 이유 해석이 어려움 (블랙박스)</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">대표 활용 예</td>
+                    <td className="py-2.5 px-3">표 데이터 예측, 스팸 분류, k-평균·KNN 군집화</td>
+                    <td className="py-2.5 px-3">사진·얼굴 인식(CNN), 자연어 번역, 음성 인식, 생성 AI</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* 6. Concept Cards Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {NN_CONCEPT_CARDS.map((card) => {
               const cls = accentClasses[card.accent];

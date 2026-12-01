@@ -47,13 +47,21 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
     }));
   };
 
+  const safeConfetti = (opts: Parameters<typeof confetti>[0]) => {
+    try {
+      confetti(opts);
+    } catch {
+      // Ignore
+    }
+  };
+
   const handleCheckPack = () => {
     setIsPackSubmitted(true);
     const allCorrect = currentPack.items.every(
       (item) => userAssignments[item.id] === item.correctCategory
     );
     if (allCorrect) {
-      confetti({
+      safeConfetti({
         particleCount: 100,
         spread: 70,
         origin: { y: 0.6 },
@@ -84,17 +92,18 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
   const [speedQuizScore, setSpeedQuizScore] = useState(0);
   const [speedQuizFinished, setSpeedQuizFinished] = useState(false);
 
-  const currentQuiz = ML_SPEED_QUIZ_LIST[speedQuizIdx];
+  const safeQuizIdx = Math.min(Math.max(0, speedQuizIdx), ML_SPEED_QUIZ_LIST.length - 1);
+  const currentQuiz = ML_SPEED_QUIZ_LIST[safeQuizIdx];
 
   const handleAnswerSpeedQuiz = (choice: MLCategory) => {
-    if (speedQuizAnswers[speedQuizIdx]) return; // Already answered
+    if (!currentQuiz || speedQuizAnswers[safeQuizIdx]) return; // Already answered
 
     const isCorrect = choice === currentQuiz.correctAnswer;
-    setSpeedQuizAnswers((prev) => ({ ...prev, [speedQuizIdx]: choice }));
+    setSpeedQuizAnswers((prev) => ({ ...prev, [safeQuizIdx]: choice }));
 
     if (isCorrect) {
       setSpeedQuizScore((prev) => prev + 1);
-      confetti({
+      safeConfetti({
         particleCount: 40,
         spread: 45,
         origin: { y: 0.7 },
@@ -108,7 +117,7 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
     } else {
       setSpeedQuizFinished(true);
       if (speedQuizScore >= ML_SPEED_QUIZ_LIST.length * 0.8) {
-        confetti({
+        safeConfetti({
           particleCount: 120,
           spread: 80,
           origin: { y: 0.5 },
@@ -148,7 +157,7 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
           </div>
 
           {/* Sub-tab navigation */}
-          <div className="flex flex-wrap sm:inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg w-full lg:w-auto shrink-0">
+          <div className="flex flex-wrap sm:inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg w-full lg:w-auto">
             <button
               onClick={() => setActiveTab('scenarios')}
               className={`flex-1 sm:flex-initial justify-center px-3 py-1.5 text-xs font-semibold rounded-md transition-colors min-h-[36px] flex items-center gap-1.5 whitespace-nowrap ${
@@ -299,7 +308,7 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
                 >
                   <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
                     {/* Item Text & Context */}
-                    <div className="space-y-2 flex-1">
+                    <div className="space-y-2 flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-700 text-xs font-bold font-mono flex items-center justify-center shrink-0">
                           {itemIdx + 1}
@@ -333,13 +342,13 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
                         {item.description}
                       </p>
 
-                      <div className="sm:ml-8 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-mono">
+                      <div className="sm:ml-8 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-mono break-words">
                         💡 <strong>데이터 입출력 조건:</strong> {item.contextData}
                       </div>
                     </div>
 
                     {/* Category Selection Buttons */}
-                    <div className="lg:w-80 shrink-0 pt-2 lg:pt-0">
+                    <div className="w-full lg:w-80 lg:shrink-0 pt-2 lg:pt-0">
                       <div className="text-[11px] font-bold text-slate-500 mb-1.5">
                         알맞은 기계학습 유형을 선택하세요:
                       </div>

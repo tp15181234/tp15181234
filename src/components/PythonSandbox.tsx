@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { executeEducationalPython, RunResult } from '../utils/pythonRunner';
-import { Play, RotateCcw, Terminal, HelpCircle, Code2, Sparkles } from 'lucide-react';
+import { Play, RotateCcw, Terminal, Code2 } from 'lucide-react';
 
 const CODE_TEMPLATES = [
   {
     title: '1. input()과 int() 형변환 함정',
-    desc: 'input()으로 입력받은 값은 무조건 문자열(str)이라는 점을 확인합니다.',
+    shortLabel: '예제 1: 형변환',
+    desc: '문자열("10", "20")끼리 더하기와 int(), float() 형변환 후 더하기의 차이를 확인합니다.',
+    defaultInputs: '',
     code: `# 두 숫자를 더하는 프로그램
 # input()은 무조건 문자열(str)로 받아옵니다!
 num1 = "10"
@@ -23,7 +25,9 @@ print(float(num1) + float(num2))
   },
   {
     title: '2. if - elif - else 성적 판정',
+    shortLabel: '예제 2: 성적 if문',
     desc: '점수에 따라 A, B, C, D 등급을 나누는 대표적인 조건문입니다.',
+    defaultInputs: '',
     code: `score = 85
 
 print("나의 점수:", score)
@@ -40,7 +44,9 @@ else:
   },
   {
     title: '3. for문과 range() 누적합',
+    shortLabel: '예제 3: for 누적합',
     desc: 'range(1, 11)을 이용해 1부터 10까지 더하는 반복문입니다.',
+    defaultInputs: '',
     code: `total = 0
 
 # range(1, 11)은 1부터 10까지 (11은 포함 안 됨!)
@@ -53,7 +59,9 @@ print("최종 합계는:", total)
   },
   {
     title: '4. while문 카운트다운',
+    shortLabel: '예제 4: while문',
     desc: '조건식이 참인 동안 반복하고, 0이 되면 탈출합니다.',
+    defaultInputs: '',
     code: `count = 5
 
 print("카운트다운 시작!")
@@ -64,45 +72,120 @@ while count > 0:
 print("발사! 🚀")
 `,
   },
+  {
+    title: '5. 나만의 자판기 만들기 (if문)',
+    shortLabel: '예제 5: 자판기 (if문)',
+    desc: '아래 input() 칸에 메뉴 번호와 넣을 돈을 직접 입력한 뒤 [코드 실행 (Run)] 버튼을 눌러 보세요!',
+    defaultInputs: '',
+    code: `# 나만의 음료 자판기 (아래 input 칸에 직접 값을 입력한 뒤 실행하세요!)
+print("=== 나만의 자판기 ===")
+print("1. 콜라 (1200원)  2. 사이다 (1000원)  3. 생수 (700원)")
+
+menu = int(input("메뉴 번호를 선택하세요 (1~3): "))
+money = int(input("돈을 넣어주세요 (예: 2000): "))
+
+if menu == 1:
+    drink = "콜라"
+    price = 1200
+elif menu == 2:
+    drink = "사이다"
+    price = 1000
+else:
+    drink = "생수"
+    price = 700
+
+if money >= price:
+    change = money - price
+    print(drink, "가 나왔습니다!")
+    print("거스름돈:", change, "원")
+else:
+    print("금액이", price - money, "원 부족합니다!")
+`,
+  },
+  {
+    title: '6. 구구단 출력하기 (for문)',
+    shortLabel: '예제 6: 구구단',
+    desc: '아래 input() 칸에 원하는 단(2~9)을 직접 입력하고 [코드 실행 (Run)] 버튼을 눌러 보세요!',
+    defaultInputs: '',
+    code: `# 구구단 출력 프로그램 (아래 input 칸에 원하는 단을 입력하세요!)
+dan = int(input("출력할 단을 입력하세요 (2~9): "))
+print("=== 구구단", dan, "단 ===")
+
+for i in range(1, 10):
+    print(dan, "x", i, "=", dan * i)
+`,
+  },
 ];
 
-export const PythonSandbox: React.FC = () => {
-  const parseInputLines = (raw: string) =>
-    raw
-      .split('\n')
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
+function extractInputPrompts(sourceCode: string): string[] {
+  const prompts: string[] = [];
+  const regex = /\binput\s*\(\s*(?:(["'])(.*?)\1)?\s*\)/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(sourceCode)) !== null) {
+    prompts.push((match[2] || '').trim());
+  }
+  return prompts;
+}
 
+export const PythonSandbox: React.FC = () => {
   const [selectedTemplate, setSelectedTemplate] = useState(0);
   const [code, setCode] = useState(CODE_TEMPLATES[0].code);
-  const [inputs, setInputs] = useState<string>('10\n20');
+  const [inputValues, setInputValues] = useState<string[]>([]);
   const [result, setResult] = useState<RunResult | null>(() =>
-    executeEducationalPython(CODE_TEMPLATES[0].code, ['10', '20'])
+    executeEducationalPython(CODE_TEMPLATES[0].code, [])
   );
 
+  const detectedPrompts = extractInputPrompts(code);
+  const needsUserInput = detectedPrompts.length > 0;
+
+  const handleUpdateInputField = (idx: number, value: string) => {
+    setInputValues((prev) => {
+      const next = [...prev];
+      next[idx] = value;
+      return next;
+    });
+  };
+
   const handleSelectTemplate = (idx: number) => {
+    const nextTmpl = CODE_TEMPLATES[idx];
+    const nextPrompts = extractInputPrompts(nextTmpl.code);
     setSelectedTemplate(idx);
-    setCode(CODE_TEMPLATES[idx].code);
-    const runRes = executeEducationalPython(CODE_TEMPLATES[idx].code, parseInputLines(inputs));
-    setResult(runRes);
+    setCode(nextTmpl.code);
+    setInputValues(nextPrompts.map(() => ''));
+
+    // If template requires user input(), wait for student to enter input instead of pre-running fake output
+    if (nextPrompts.length > 0) {
+      setResult(null);
+    } else {
+      const runRes = executeEducationalPython(nextTmpl.code, []);
+      setResult(runRes);
+    }
   };
 
   const handleRun = () => {
-    const runRes = executeEducationalPython(code, parseInputLines(inputs));
+    const trimmedInputs = detectedPrompts.map((_, i) => (inputValues[i] ?? '').trim());
+    const runRes = executeEducationalPython(code, trimmedInputs);
     setResult(runRes);
   };
 
   const handleReset = () => {
-    setCode(CODE_TEMPLATES[selectedTemplate].code);
-    const runRes = executeEducationalPython(CODE_TEMPLATES[selectedTemplate].code, parseInputLines(inputs));
-    setResult(runRes);
+    const curTmpl = CODE_TEMPLATES[selectedTemplate];
+    const nextPrompts = extractInputPrompts(curTmpl.code);
+    setCode(curTmpl.code);
+    setInputValues(nextPrompts.map(() => ''));
+    if (nextPrompts.length > 0) {
+      setResult(null);
+    } else {
+      const runRes = executeEducationalPython(curTmpl.code, []);
+      setResult(runRes);
+    }
   };
 
   return (
     <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
       {/* Header */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-100">
+        <div className="flex flex-col gap-3 pb-3 sm:pb-4 border-b border-slate-100">
           <div className="min-w-0">
             <h2 className="text-lg sm:text-xl font-bold text-slate-900">
               파이썬 인터랙티브 샌드박스 (Python Playground)
@@ -123,7 +206,7 @@ export const PythonSandbox: React.FC = () => {
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                예제 {idx + 1}
+                {tmpl.shortLabel}
               </button>
             ))}
           </div>
@@ -159,18 +242,42 @@ export const PythonSandbox: React.FC = () => {
               className="w-full font-mono text-xs leading-relaxed p-3.5 sm:p-4 bg-slate-950 text-emerald-400 rounded-lg border border-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y"
             />
 
-            {/* Simulated Input Section */}
-            <div className="mt-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
-              <label className="text-[11px] font-bold text-slate-700 block mb-1">
-                가상 input() 입력값 (줄바꿈으로 여러 입력 구분):
-              </label>
-              <textarea
-                rows={2}
-                value={inputs}
-                onChange={(e) => setInputs(e.target.value)}
-                placeholder={'10\n20'}
-                className="w-full text-xs font-mono px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 resize-y"
-              />
+            {/* Direct User input() Section */}
+            <div className="mt-3 p-3.5 bg-blue-50/60 rounded-lg border border-blue-200 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-blue-950">
+                  ⌨️ 사용자 input() 직접 입력
+                </span>
+                <span className="text-[11px] text-blue-700 font-medium">
+                  {needsUserInput
+                    ? `총 ${detectedPrompts.length}개 입력 필요`
+                    : '현재 코드에 input() 없음'}
+                </span>
+              </div>
+
+              {needsUserInput ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {detectedPrompts.map((promptText, idx) => (
+                    <div key={idx} className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-700 block truncate">
+                        입력 {idx + 1}
+                        {promptText ? ` · ${promptText}` : ''}
+                      </label>
+                      <input
+                        type="text"
+                        value={inputValues[idx] ?? ''}
+                        onChange={(e) => handleUpdateInputField(idx, e.target.value)}
+                        placeholder={promptText ? `${promptText} 직접 입력` : `${idx + 1}번째 input() 값 입력`}
+                        className="w-full text-xs font-mono px-3 py-2 bg-white border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[38px]"
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500">
+                  코드에 <code>input()</code>을 작성하면 여기에 직접 값을 입력할 수 있는 칸이 자동으로 나타납니다.
+                </p>
+              )}
             </div>
           </div>
 
@@ -206,13 +313,17 @@ export const PythonSandbox: React.FC = () => {
             </div>
 
             <div className="mt-3 font-mono text-xs min-h-[140px] max-h-[220px] overflow-y-auto leading-relaxed">
-              {result?.hasError ? (
+              {!result ? (
+                <div className="text-sky-300 bg-sky-950/40 p-3.5 rounded-lg border border-sky-800/70 whitespace-pre-wrap break-words leading-relaxed">
+                  ⏸️ input() 입력값을 기다리고 있습니다.{'\n'}왼쪽 <strong>‘사용자 input() 직접 입력’</strong> 칸에 값을 직접 입력한 뒤 <strong>[코드 실행 (Run)]</strong> 버튼을 눌러 보세요!
+                </div>
+              ) : result.hasError ? (
                 <div className="text-red-400 bg-red-950/40 p-3 rounded border border-red-800 whitespace-pre-wrap break-words">
                   ⚠️ {result.errorMessage}
                 </div>
               ) : (
                 <pre className="text-slate-200 font-mono text-xs whitespace-pre-wrap break-words font-inherit">
-                  {result?.output}
+                  {result.output}
                 </pre>
               )}
             </div>

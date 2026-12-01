@@ -91,5 +91,32 @@ if balance >= fare:
     print("탑승 승인! 남은 잔액:", balance, "원")
 else:
     print("잔액이 부족합니다! 충전 후 이용해 주세요.")`
+  },
+  {
+    id: 'scenario-ramen',
+    title: '라면 만들기 스마트 자동 조리기',
+    icon: 'utensils',
+    description: '물 양과 라면 종류를 입력받아 물이 끓는지 확인하고, 남은 조리 시간에 따라 면·스프 투입 및 라면 완성을 안내합니다.',
+    context: '사용자가 라면 종류(ramen_type)와 물의 양(water)을 입력합니다. 온도 센서로 물 온도(temp)를 확인해 100℃ 이상이면 "면과 스프를 넣으세요!"를 출력하고, 조리 시간(remain_time)이 0초 이하가 되면 "맛있는 라면 완성!"을 화면에 출력합니다.',
+    items: [
+      { id: 'rm-1', text: '사용자가 선택한 라면 종류와 물 양(ml)', category: '입력 (Input)', hint: '조리를 시작하기 위해 외부에서 입력받는 정보' },
+      { id: 'rm-2', text: '온도 센서가 측정한 냄비 속 물 온도', category: '입력 (Input)', hint: '센서로부터 프로그램 안으로 들어오는 온도 데이터' },
+      { id: 'rm-3', text: '"면과 스프를 넣으세요!" 및 "라면 완성!" 알림', category: '출력 (Output)', hint: '조건에 따라 화면이나 스피커로 알려주는 결과' },
+      { id: 'rm-4', text: '물 온도가 100℃ 이상인가? (temp >= 100)', category: '조건 (Condition)', hint: '물이 끓어서 면을 넣을 타이밍인지 판단하는 기준' },
+      { id: 'rm-5', text: '남은 조리 시간이 0초 이하인가? (remain_time <= 0)', category: '조건 (Condition)', hint: '라면 조리가 끝났는지 판단하는 참/거짓 기준' },
+      { id: 'rm-6', text: '남은 조리 시간(초)을 기억하고 줄여가는 공간 (remain_time)', category: '변수 (Variable)', hint: '조리 진행에 따라 계속 값이 바뀌며 저장되는 기억 공간' }
+    ],
+    pythonCodePreview: `water = int(input("물 양(ml)을 입력하세요: "))
+temp = int(input("현재 물 온도(℃): "))
+remain_time = 240  # 4분(240초) 조리
+
+if temp >= 100:
+    print("물이 끓었습니다! 면과 스프를 넣으세요.")
+    if remain_time <= 0:
+        print("보글보글~ 맛있는 라면 완성!")
+    else:
+        print("남은 시간:", remain_time, "초")
+else:
+    print("아직 물이 덜 끓었습니다. 가열 중...")`
   }
 ];

@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
-import { Lock, ShieldCheck, AlertCircle, ArrowRight, KeyRound, User, Hash } from 'lucide-react';
+import { Lock, AlertCircle, ArrowRight, KeyRound, User, ShieldAlert } from 'lucide-react';
 import { SECRET_GATE_PIN } from '../data/classRoster';
-import { saveGatekeeperAccessToFirestore } from '../firebase';
+import {
+  saveGatekeeperAccessToFirestore,
+  createActiveSessionInFirestore,
+  makeSessionId,
+} from '../firebase';
 
 export interface StudentAuthInfo {
   grade: string;
@@ -11,17 +15,23 @@ export interface StudentAuthInfo {
 }
 
 interface AccessLockProps {
-  onUnlock: (info: StudentAuthInfo) => void;
+  onUnlock: (info: StudentAuthInfo, sessionId: string) => void;
+  kickedNotice?: string | null;
+  onClearKickedNotice?: () => void;
 }
 
-export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
+export const AccessLock: React.FC<AccessLockProps> = ({
+  onUnlock,
+  kickedNotice,
+  onClearKickedNotice,
+}) => {
   // Student identification inputs (Required before gatekeeper unlock)
   const [grade, setGrade] = useState('1');
   const [classNum, setClassNum] = useState('');
   const [studentNumber, setStudentNumber] = useState('');
   const [studentName, setStudentName] = useState('');
 
-  // 8-digit PIN state
+  // 9-digit PIN state (151800123)
   const [inputCode, setInputCode] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [isShaking, setIsShaking] = useState(false);
@@ -29,6 +39,7 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (onClearKickedNotice) onClearKickedNotice();
 
     const trimmedGrade = grade.trim();
     const trimmedClass = classNum.trim();
@@ -44,37 +55,52 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
       return;
     }
 
-    // 2. Validate PIN code
+    // 2. Validate PIN code (9 digits)
     if (trimmedCode !== SECRET_GATE_PIN) {
       setIsShaking(true);
-      setErrorMessage('입장 코드가 일치하지 않습니다. 8자리 비밀번호를 다시 확인해 주세요.');
+      setErrorMessage('입장 코드가 일치하지 않습니다. 9자리 비밀번호를 다시 확인해 주세요.');
       setTimeout(() => setIsShaking(false), 500);
       return;
     }
 
     setIsSubmitting(true);
+    const sessionId = makeSessionId();
 
-    // 3. Record EVERY gatekeeper entry (both 우리반 and 타반) directly to Cloud Firestore
-    // so the teacher sees all app entries in real time with 우리반 vs 타반 distinction.
+    // 3. Record entry alert AND create real-time active session in Cloud Firestore
     try {
-      await saveGatekeeperAccessToFirestore({
+      await Promise.allSettled([
+        saveGatekeeperAccessToFirestore({
+          grade: trimmedGrade,
+          classNum: trimmedClass,
+          studentNumber: trimmedNum,
+          studentName: trimmedName,
+          eventType: 'GATEKEEPER_ENTRY',
+        }),
+        createActiveSessionInFirestore({
+          sessionId,
+          grade: trimmedGrade,
+          classNum: trimmedClass,
+          studentNumber: trimmedNum,
+          studentName: trimmedName,
+          currentTab: 'exam',
+        }),
+      ]);
+    } catch {
+      // Best-effort network sync
+    } finally {
+      setIsSubmitting(false);
+    }
+
+    // 4. Unlock and pass student info + live sessionId seamlessly into the app
+    onUnlock(
+      {
         grade: trimmedGrade,
         classNum: trimmedClass,
         studentNumber: trimmedNum,
         studentName: trimmedName,
-        eventType: 'GATEKEEPER_ENTRY',
-      });
-    } catch {
-      // Silently ignore background network errors so student sees no hint
-    }
-
-    // 5. Unlock and pass student info seamlessly into the app
-    onUnlock({
-      grade: trimmedGrade,
-      classNum: trimmedClass,
-      studentNumber: trimmedNum,
-      studentName: trimmedName,
-    });
+      },
+      sessionId
+    );
   };
 
   return (
@@ -84,6 +110,17 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
           isShaking ? 'animate-bounce' : ''
         }`}
       >
+        {/* Kicked / Remote Forced Lockout Banner */}
+        {kickedNotice && (
+          <div className="mb-4 p-3.5 bg-red-950/80 border border-red-700 rounded-xl text-red-200 text-xs flex items-start gap-2.5">
+            <ShieldAlert className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+            <div className="leading-relaxed">
+              <div className="font-bold text-red-100">선생님 보안 제어로 접속이 종료되었습니다</div>
+              <p className="mt-0.5 text-red-300">{kickedNotice}</p>
+            </div>
+          </div>
+        )}
+
         {/* Header Lock Icon */}
         <div className="text-center space-y-2.5 sm:space-y-3">
           <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-blue-600/20 border border-blue-500/40 text-blue-400 mx-auto flex items-center justify-center">
@@ -99,7 +136,7 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
             </h1>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
               본 앱은 1학년 5반 학생 전용 학습 시스템입니다.<br />
-              수험자 정보와 <strong>보안 입장 코드(8자리)</strong>를 입력하여 입장하세요.
+              수험자 정보와 <strong>보안 입장 코드(9자리)</strong>를 입력하여 입장하세요.
             </p>
           </div>
         </div>
@@ -163,34 +200,34 @@ export const AccessLock: React.FC<AccessLockProps> = ({ onUnlock }) => {
             </div>
           </div>
 
-          {/* 8-Digit PIN Code Input */}
+          {/* 9-Digit PIN Code Input */}
           <div className="p-3.5 sm:p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
             <div className="flex items-center justify-between text-xs font-bold text-blue-400 pb-1 border-b border-slate-800">
               <span className="flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5" />
                 <span>보안 비밀번호</span>
               </span>
-              <span className="text-[10px] text-slate-500 font-mono">8자리 숫자</span>
+              <span className="text-[10px] text-slate-500 font-mono">9자리 숫자</span>
             </div>
 
             <div className="relative mt-2">
               <input
                 type="password"
                 inputMode="numeric"
-                maxLength={8}
+                maxLength={9}
                 value={inputCode}
                 onChange={(e) => {
                   setInputCode(e.target.value.replace(/[^0-9]/g, ''));
                   setErrorMessage('');
                 }}
-                placeholder="비밀번호 8자리"
-                className="w-full text-center tracking-[0.25em] sm:tracking-[0.3em] font-mono text-lg sm:text-xl py-3 px-4 min-h-[46px] bg-slate-950 border border-slate-700 rounded-xl text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                placeholder="비밀번호 9자리"
+                className="w-full text-center tracking-[0.22em] sm:tracking-[0.28em] font-mono text-lg sm:text-xl py-3 px-4 min-h-[46px] bg-slate-950 border border-slate-700 rounded-xl text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
               />
             </div>
 
             {/* Dots indicator */}
-            <div className="flex justify-center gap-2 pt-1">
-              {Array.from({ length: 8 }).map((_, i) => (
+            <div className="flex justify-center gap-1.5 sm:gap-2 pt-1">
+              {Array.from({ length: 9 }).map((_, i) => (
                 <div
                   key={i}
                   className={`w-2.5 h-2.5 rounded-full transition-all ${

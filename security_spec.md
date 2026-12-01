@@ -14,6 +14,13 @@
   - `emailStatus` MUST equal `'RECORDED'`.
   - `createdAt` MUST equal `request.time`.
   - ONLY the verified teacher (`tp15181234@gmail.com` with `email_verified == true`) may `get`, `list`, `update`, or `delete`.
+- `active_sessions/{sessionId}`:
+  - Must have a high-entropy `sess-*` ID (`16..80` chars) matching `data.id`.
+  - `status` MUST be `'active'`, `'left'`, or `'kicked'`.
+  - `teacherEmail` MUST equal `'tp15181234@gmail.com'`.
+  - On `create`: `status == 'active'`, `createdAt == request.time`, `updatedAt == request.time`.
+  - On `update`: teacher may kick/update any valid field; student may ONLY update `['status', 'currentTab', 'lastActiveAt', 'updatedAt']` to `'active'` or `'left'` and NEVER if `existing().status == 'kicked'`.
+  - `list` and `delete` are strictly restricted to the verified teacher.
 
 ## 2. Adversarial "Dirty Dozen" Payloads (Expected: PERMISSION_DENIED)
 1. **Unauthenticated List Submissions**: `getDocs(collection(db, 'submissions'))` without teacher Google auth -> DENIED.
@@ -27,4 +34,5 @@
 9. **Spoofed Client Timestamp**: `createdAt` set to a past `Timestamp` instead of `serverTimestamp()` -> DENIED (`createdAt == request.time`).
 10. **Score Out of Bounds**: `score: 9999` or `score: -10` -> DENIED (`score >= 0 && score <= 100`).
 11. **Target Teacher Hijack**: `targetTeacherEmail: 'attacker@evil.com'` -> DENIED.
-12. **Unauthenticated Read of Alerts**: `getDocs(collection(db, 'unauthorized_alerts'))` by anyone other than verified teacher -> DENIED.
+12. **Unauthenticated Read of Alerts / Session List**: `getDocs(collection(db, 'unauthorized_alerts'))` or `getDocs(collection(db, 'active_sessions'))` by anyone other than verified teacher -> DENIED.
+13. **Kicked Student Self-Unkick Attempt**: Student trying `updateDoc(sessionRef, { status: 'active' })` after `existing().status == 'kicked'` -> DENIED.

@@ -5,6 +5,7 @@ import {
   doc,
   getDocFromServer,
   setDoc,
+  updateDoc,
   deleteDoc,
   collection,
   query,
@@ -431,5 +432,257 @@ export async function clearAllAlertsInFirestore(alertIds: string[]): Promise<voi
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, 'unauthorized_alerts');
+  }
+}
+
+// --- Real-time Active Session Monitoring & Teacher Forced Lockout ---
+
+export type SessionStatus = 'active' | 'left' | 'kicked';
+
+export interface ActiveSessionRecord {
+  id: string;
+  grade: string;
+  classNum: string;
+  studentNumber: string;
+  studentName: string;
+  isOurClass: boolean;
+  status: SessionStatus;
+  currentTab: string;
+  deviceLabel: string;
+  joinedAt: string;
+  lastActiveAt: string;
+  teacherEmail: string;
+}
+
+export function makeSessionId(): string {
+  let randomHex = '';
+  try {
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      const bytes = new Uint8Array(8);
+      crypto.getRandomValues(bytes);
+      randomHex = Array.from(bytes)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // Fallback below
+  }
+  if (!randomHex) {
+    randomHex =
+      Math.random().toString(36).slice(2, 10) +
+      Math.random().toString(36).slice(2, 10);
+  }
+  return `sess-${Date.now()}-${randomHex}`.replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 80);
+}
+
+export function detectDeviceLabel(): string {
+  if (typeof navigator === 'undefined') return '웹 브라우저';
+  const ua = navigator.userAgent || '';
+  let os = 'PC';
+  if (/iPhone/i.test(ua)) os = 'iPhone';
+  else if (/iPad/i.test(ua)) os = 'iPad';
+  else if (/Android/i.test(ua)) os = /Mobile/i.test(ua) ? 'Android 폰' : 'Android 태블릿';
+  else if (/Mac OS X/i.test(ua)) os = 'Mac';
+  else if (/Windows/i.test(ua)) os = 'Windows PC';
+
+  let browser = '브라우저';
+  if (/Whale/i.test(ua)) browser = 'Whale';
+  else if (/Edg/i.test(ua)) browser = 'Edge';
+  else if (/Chrome|CriOS/i.test(ua)) browser = 'Chrome';
+  else if (/Safari/i.test(ua)) browser = 'Safari';
+  else if (/Firefox/i.test(ua)) browser = 'Firefox';
+
+  return clampStr(`${os} (${browser})`, 80, '웹 브라우저') || '웹 브라우저';
+}
+
+export async function createActiveSessionInFirestore(payload: {
+  sessionId: string;
+  grade: string;
+  classNum: string;
+  studentNumber: string;
+  studentName: string;
+  currentTab?: string;
+}): Promise<ActiveSessionRecord> {
+  const trimmedGrade = clampStr(payload.grade, 10, '1') || '1';
+  const trimmedClass = clampStr(payload.classNum, 10, '5') || '5';
+  const trimmedNum = clampStr(payload.studentNumber, 10, '0') || '0';
+  const trimmedName = clampStr(payload.studentName, 40, '학생') || '학생';
+  const trimmedTab = clampStr(payload.currentTab, 40, 'exam') || 'exam';
+  const deviceLabel = detectDeviceLabel();
+  const isOurClass = isAuthorized1Class5(trimmedGrade, trimmedClass, trimmedName);
+  const nowIso = new Date().toISOString();
+
+  const docData = {
+    id: payload.sessionId,
+    grade: trimmedGrade,
+    classNum: trimmedClass,
+    studentNumber: trimmedNum,
+    studentName: trimmedName,
+    isOurClass,
+    status: 'active' as const,
+    currentTab: trimmedTab,
+    deviceLabel,
+    joinedAt: nowIso,
+    lastActiveAt: nowIso,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    teacherEmail: TEACHER_EMAIL,
+  };
+
+  try {
+    await setDoc(doc(db, 'active_sessions', payload.sessionId), docData);
+    return {
+      id: payload.sessionId,
+      grade: trimmedGrade,
+      classNum: trimmedClass,
+      studentNumber: trimmedNum,
+      studentName: trimmedName,
+      isOurClass,
+      status: 'active',
+      currentTab: trimmedTab,
+      deviceLabel,
+      joinedAt: nowIso,
+      lastActiveAt: nowIso,
+      teacherEmail: TEACHER_EMAIL,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `active_sessions/${payload.sessionId}`);
+  }
+}
+
+export async function updateActiveSessionHeartbeatInFirestore(
+  sessionId: string,
+  currentTab: string
+): Promise<void> {
+  if (!sessionId) return;
+  try {
+    await updateDoc(doc(db, 'active_sessions', sessionId), {
+      status: 'active',
+      currentTab: clampStr(currentTab, 40, 'exam') || 'exam',
+      lastActiveAt: new Date().toISOString(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `active_sessions/${sessionId}`);
+  }
+}
+
+export async function markSessionLeftInFirestore(
+  sessionId: string,
+  currentTab?: string
+): Promise<void> {
+  if (!sessionId) return;
+  try {
+    const payload: Record<string, unknown> = {
+      status: 'left',
+      lastActiveAt: new Date().toISOString(),
+      updatedAt: serverTimestamp(),
+    };
+    if (currentTab) {
+      payload.currentTab = clampStr(currentTab, 40, 'exam') || 'exam';
+    }
+    await updateDoc(doc(db, 'active_sessions', sessionId), payload);
+  } catch {
+    // Best-effort when closing/locking; silently ignore if already kicked or removed
+  }
+}
+
+export function subscribeSingleSession(
+  sessionId: string,
+  onSession: (session: ActiveSessionRecord | null) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'active_sessions', sessionId),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onSession(null);
+        return;
+      }
+      onSession(snapshot.data() as ActiveSessionRecord);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, `active_sessions/${sessionId}`);
+      } catch (e: any) {
+        if (onError) onError(e);
+      }
+    }
+  );
+}
+
+export function subscribeActiveSessions(
+  onData: (items: ActiveSessionRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'active_sessions'),
+    where('teacherEmail', '==', TEACHER_EMAIL)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as ActiveSessionRecord);
+      list.sort((a, b) => String(b.lastActiveAt || '').localeCompare(String(a.lastActiveAt || '')));
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'active_sessions');
+      } catch (e: any) {
+        if (onError) onError(e);
+      }
+    }
+  );
+}
+
+export async function fetchActiveSessionsFromServer(): Promise<ActiveSessionRecord[]> {
+  try {
+    const q = query(
+      collection(db, 'active_sessions'),
+      where('teacherEmail', '==', TEACHER_EMAIL)
+    );
+    const snapshot = await getDocsFromServer(q);
+    const list = snapshot.docs.map((d) => d.data() as ActiveSessionRecord);
+    list.sort((a, b) => String(b.lastActiveAt || '').localeCompare(String(a.lastActiveAt || '')));
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'active_sessions');
+  }
+}
+
+export async function kickStudentSessionInFirestore(sessionId: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'active_sessions', sessionId), {
+      status: 'kicked',
+      lastActiveAt: new Date().toISOString(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `active_sessions/${sessionId}`);
+  }
+}
+
+export async function deleteActiveSessionInFirestore(sessionId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'active_sessions', sessionId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `active_sessions/${sessionId}`);
+  }
+}
+
+export async function clearEndedSessionsInFirestore(sessionIds: string[]): Promise<void> {
+  try {
+    const chunkSize = 400;
+    for (let i = 0; i < sessionIds.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      const chunk = sessionIds.slice(i, i + chunkSize);
+      for (const id of chunk) {
+        batch.delete(doc(db, 'active_sessions', id));
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'active_sessions');
   }
 }

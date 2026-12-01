@@ -86,6 +86,35 @@ service cloud.firestore {
         && data.timestamp is string && data.timestamp.size() >= 10 && data.timestamp.size() <= 40;
     }
 
+    function isValidSessionId(id) {
+      return id is string && id.size() >= 16 && id.size() <= 80 && id.matches('^sess-[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSession(data, docId) {
+      return data.keys().hasAll([
+          'id', 'grade', 'classNum', 'studentNumber', 'studentName',
+          'isOurClass', 'status', 'currentTab', 'deviceLabel',
+          'joinedAt', 'lastActiveAt', 'createdAt', 'updatedAt', 'teacherEmail'
+        ])
+        && data.keys().hasOnly([
+          'id', 'grade', 'classNum', 'studentNumber', 'studentName',
+          'isOurClass', 'status', 'currentTab', 'deviceLabel',
+          'joinedAt', 'lastActiveAt', 'createdAt', 'updatedAt', 'teacherEmail'
+        ])
+        && data.id is string && data.id == docId
+        && data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 10
+        && data.classNum is string && data.classNum.size() >= 1 && data.classNum.size() <= 10
+        && data.studentNumber is string && data.studentNumber.size() >= 1 && data.studentNumber.size() <= 10
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 40
+        && data.isOurClass is bool
+        && data.status is string && (data.status == 'active' || data.status == 'left' || data.status == 'kicked')
+        && data.currentTab is string && data.currentTab.size() >= 1 && data.currentTab.size() <= 40
+        && data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 80
+        && data.joinedAt is string && data.joinedAt.size() >= 10 && data.joinedAt.size() <= 40
+        && data.lastActiveAt is string && data.lastActiveAt.size() >= 10 && data.lastActiveAt.size() <= 40
+        && data.teacherEmail is string && data.teacherEmail == 'tp15181234@gmail.com';
+    }
+
     // --- Collection Rules ---
 
     // Connection health check document
@@ -122,6 +151,33 @@ service cloud.firestore {
         && isValidAlert(incoming(), alertId)
         && incoming().createdAt == existing().createdAt;
       allow delete: if isTeacher() && isValidId(alertId);
+    }
+
+    // Live student sessions for real-time teacher presence monitoring & remote kick:
+    // High-entropy sess-* doc ID allows a student's own browser to subscribe to kick status via `get`
+    // while `list` and `delete` remain strictly limited to the verified teacher.
+    match /active_sessions/{sessionId} {
+      allow get: if isTeacher()
+        || (isValidSessionId(sessionId) && resource.data.teacherEmail == 'tp15181234@gmail.com');
+      allow list: if isTeacher() && resource.data.teacherEmail == 'tp15181234@gmail.com';
+      allow create: if isValidSessionId(sessionId)
+        && isValidSession(incoming(), sessionId)
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidSessionId(sessionId)
+        && isValidSession(incoming(), sessionId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isTeacher()
+          || (
+            existing().status != 'kicked'
+            && (incoming().status == 'active' || incoming().status == 'left')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'currentTab', 'lastActiveAt', 'updatedAt'])
+          )
+        );
+      allow delete: if isTeacher() && isValidSessionId(sessionId);
     }
   }
 }

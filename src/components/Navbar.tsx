@@ -35,7 +35,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   const navItems = [
     { id: 'exam', label: '기말 모의고사' },
     { id: 'topics', label: '단원별 문제집' },
+    { id: 'foundation', label: '프로그래밍·AI 기초' },
     { id: 'ann', label: '인공신경망·딥러닝 🧠' },
+    { id: 'models', label: '신경망모델·MNIST' },
     { id: 'modeling', label: '입·출·조·변 훈련소' },
     { id: 'ml', label: '기계학습 판별소 🤖' },
     { id: 'flowchart', label: '순서도 스튜디오' },
@@ -44,8 +46,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200 overflow-x-hidden">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-12 sm:h-14 xl:h-16 flex items-center justify-between gap-2 sm:gap-3">
+    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200 overflow-x-hidden print:hidden">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 h-12 sm:h-14 xl:h-16 flex items-center justify-between gap-2 sm:gap-3">
         {/* Zone 1: Brand title wordmark */}
         <div
           onClick={() => onSelectTab('exam')}
@@ -55,7 +57,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             1-5
           </div>
           <div className="flex flex-col min-w-0">
-            <span className="text-xs sm:text-sm xl:text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
+            <span className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">
               1학년 5반 정보
             </span>
             <span className="hidden sm:inline text-[10px] text-slate-500 font-medium -mt-0.5 whitespace-nowrap">
@@ -64,15 +66,15 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Zone 2: Nav links (large desktop >= 1280px so tablets never squeeze 8 tabs) */}
-        <nav className="hidden xl:flex items-center gap-1 min-w-0 overflow-x-auto py-1">
+        {/* Zone 2: Nav links (wide desktop >= 1380px so 10 tabs never squeeze Zone 3) */}
+        <nav className="hidden min-[1380px]:flex items-center gap-0.5 min-w-0 overflow-x-auto py-1">
           {navItems.map((item) => {
             const isActive = currentTab === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => onSelectTab(item.id)}
-                className={`px-2.5 py-1.5 text-xs xl:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   isActive
                     ? 'bg-slate-100 text-blue-600 font-semibold'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -85,13 +87,13 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         {/* Zone 3: Authentication & Action CTA */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0 min-w-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 min-w-0">
           {/* ONLY SHOWN WHEN LOGGED IN AS TEACHER (tp15181234@gmail.com) */}
           {isTeacher && (
             <button
               onClick={onOpenTeacher}
               title={`선생님 답안 확인 대시보드 (제출 ${submissionCount}건 · 접속/경고 알림 ${alertCount}건)`}
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-300 rounded-lg hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0 min-h-[36px] shadow-2xs animate-fade-in"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-300 rounded-lg hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0 min-h-[36px] shadow-2xs animate-fade-in"
             >
               <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
               <span className="hidden sm:inline">선생님 확인</span>
@@ -125,7 +127,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
                   </svg>
                 )}
-                <span className="font-semibold truncate max-w-[64px] sm:max-w-[120px]">
+                <span className="font-semibold truncate max-w-[64px] sm:max-w-[110px]">
                   {isTeacher ? '선생님 계정' : (currentUser.name || currentUser.email.split('@')[0])}
                 </span>
               </button>
@@ -142,7 +144,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={onOpenAuth}
               title="Google 계정으로 로그인"
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 min-h-[36px] shadow-2xs"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 min-h-[36px] shadow-2xs"
             >
               <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24">
                 <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -154,7 +156,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {/* Print button on tablet & desktop (icon on mobile if needed? keep clean on sm+) */}
+          {/* Print button */}
           <button
             onClick={onOpenPrint}
             title="시험지 A4 인쇄"
@@ -175,8 +177,8 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      {/* Mobile & Tablet (< xl) horizontal touch tab bar */}
-      <div className="xl:hidden flex items-center gap-1.5 px-3 py-1.5 border-t border-slate-100 overflow-x-auto bg-slate-50/90 backdrop-blur-xs">
+      {/* Mobile, Tablet & Standard Laptop (< 1380px) horizontal touch tab bar */}
+      <div className="min-[1380px]:hidden flex items-center gap-1.5 px-3 py-1.5 border-t border-slate-100 overflow-x-auto bg-slate-50/90 backdrop-blur-xs">
         {navItems.map((item) => {
           const isActive = currentTab === item.id;
           return (

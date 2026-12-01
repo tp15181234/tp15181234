@@ -1,16 +1,38 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, RefreshCw, Download, CheckCircle2, XCircle, Users, Award, Trash2, X, AlertTriangle, ShieldAlert, Check } from 'lucide-react';
+import {
+  Mail,
+  RefreshCw,
+  Download,
+  CheckCircle2,
+  XCircle,
+  Users,
+  Award,
+  Trash2,
+  X,
+  AlertTriangle,
+  ShieldAlert,
+  Check,
+  Radio,
+  Ban,
+  Laptop,
+} from 'lucide-react';
 import { Question } from '../types/quiz';
 import { isAuthorized1Class5 } from '../data/classRoster';
 import {
+  ActiveSessionRecord,
   subscribeSubmissions,
   subscribeAlerts,
+  subscribeActiveSessions,
   fetchSubmissionsFromServer,
   fetchAlertsFromServer,
+  fetchActiveSessionsFromServer,
   deleteSubmissionInFirestore,
   clearAllSubmissionsInFirestore,
   deleteAlertInFirestore,
   clearAllAlertsInFirestore,
+  kickStudentSessionInFirestore,
+  deleteActiveSessionInFirestore,
+  clearEndedSessionsInFirestore,
 } from '../firebase';
 
 export interface SubmissionData {
@@ -60,6 +82,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 }) => {
   const [submissions, setSubmissions] = useState<SubmissionData[]>([]);
   const [alerts, setAlerts] = useState<UnauthorizedAlert[]>([]);
+  const [sessions, setSessions] = useState<ActiveSessionRecord[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [kickingId, setKickingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedSub, setSelectedSub] = useState<SubmissionData | null>(null);
   const [viewingAlert, setViewingAlert] = useState<UnauthorizedAlert | null>(null);
@@ -82,6 +107,12 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
+
+  // Refresh live clock every 5s so stale heartbeat (>35s) automatically transitions from ON to OFF
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 5000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Toggle single submission selection
   const toggleSelectSubmission = (id: string) => {
@@ -162,13 +193,15 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     if (!isAuthorizedTeacher) return;
     setLoading(true);
     try {
-      const [subs, alts] = await Promise.all([
+      const [subs, alts, sess] = await Promise.all([
         fetchSubmissionsFromServer(),
         fetchAlertsFromServer(),
+        fetchActiveSessionsFromServer(),
       ]);
       setSubmissions(subs);
       setAlerts(alts);
-      showToast('최신 답안과 알림을 불러왔습니다.');
+      setSessions(sess);
+      showToast('최신 답안, 접속 현황, 알림을 불러왔습니다.');
     } catch (err) {
       console.error('Failed to load submissions or alerts:', err);
       showToast('데이터를 불러오는 중 오류가 발생했습니다.');
@@ -198,9 +231,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         console.error('Alerts listener error:', err);
       }
     );
+    const unsubSessions = subscribeActiveSessions(
+      (list) => {
+        setSessions(list);
+      },
+      (err) => {
+        console.error('Active sessions listener error:', err);
+      }
+    );
     return () => {
       unsubSubs();
       unsubAlerts();
+      unsubSessions();
     };
   }, [currentUserEmail, isAuthorizedTeacher]);
 
@@ -231,6 +273,77 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     } finally {
       setIsDeleting(false);
       setItemToDelete(null);
+    }
+  };
+
+  // Live session classification (active within 35s heartbeat vs offline vs kicked)
+  const TAB_LABELS: Record<string, string> = {
+    exam: '기말 모의고사',
+    topics: '단원별 문제집',
+    foundation: '프로그래밍·AI 기초',
+    ann: '인공신경망·딥러닝',
+    models: '신경망모델·MNIST',
+    modeling: '입·출·조·변 훈련소',
+    ml: '기계학습 판별소',
+    flowchart: '순서도 스튜디오',
+    sandbox: '파이썬 샌드박스',
+    cheatsheet: '벼락치기 요점노트',
+  };
+
+  const isSessionLive = (s: ActiveSessionRecord) => {
+    if (s.status !== 'active') return false;
+    const lastTs = Date.parse(s.lastActiveAt || '');
+    if (Number.isNaN(lastTs)) return false;
+    return nowMs - lastTs <= 35000;
+  };
+
+  const liveSessions = sessions.filter(isSessionLive);
+  const endedSessions = sessions.filter((s) => !isSessionLive(s));
+
+  // Detect duplicate names among currently live sessions (possible impersonation!)
+  const liveNameCounts: Record<string, number> = {};
+  liveSessions.forEach((s) => {
+    const key = s.studentName.trim().replace(/\s+/g, '');
+    if (key) liveNameCounts[key] = (liveNameCounts[key] || 0) + 1;
+  });
+  const duplicateLiveNames = Object.entries(liveNameCounts)
+    .filter(([, cnt]) => cnt > 1)
+    .map(([name]) => name);
+
+  const handleKickSession = async (s: ActiveSessionRecord) => {
+    setKickingId(s.id);
+    try {
+      await kickStudentSessionInFirestore(s.id);
+      setSessions((prev) =>
+        prev.map((item) => (item.id === s.id ? { ...item, status: 'kicked' } : item))
+      );
+      showToast(`${s.studentName} 학생의 앱 접속을 강제 종료(보안 화면 복귀)했습니다.`);
+    } catch {
+      showToast('접속 강제 종료 중 오류가 발생했습니다.');
+    } finally {
+      setKickingId(null);
+    }
+  };
+
+  const handleDeleteSession = async (s: ActiveSessionRecord) => {
+    try {
+      await deleteActiveSessionInFirestore(s.id);
+      setSessions((prev) => prev.filter((item) => item.id !== s.id));
+      showToast('세션 기록이 삭제되었습니다.');
+    } catch {
+      showToast('세션 기록 삭제 중 오류가 발생했습니다.');
+    }
+  };
+
+  const handleClearEndedSessions = async () => {
+    if (endedSessions.length === 0) return;
+    try {
+      const ids = endedSessions.map((s) => s.id);
+      await clearEndedSessionsInFirestore(ids);
+      setSessions((prev) => prev.filter((s) => !ids.includes(s.id)));
+      showToast(`종료된 접속 기록 ${ids.length}건을 정리했습니다.`);
+    } catch {
+      showToast('종료 기록 정리 중 오류가 발생했습니다.');
     }
   };
 
@@ -396,6 +509,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         <div className="px-4 sm:px-6 py-2.5 sm:py-3 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2.5 text-xs">
           {/* Quick Stats */}
           <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-slate-700">
+            <div className="flex items-center gap-1.5 font-semibold px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800">
+              <span className={`w-2 h-2 rounded-full ${liveSessions.length > 0 ? 'bg-emerald-500 animate-ping' : 'bg-slate-300'}`} />
+              <span>실시간 접속: <strong className="font-mono">{liveSessions.length}명</strong></span>
+            </div>
             <div className="flex items-center gap-1.5 font-semibold">
               <Users className="w-4 h-4 text-blue-600" />
               <span>총 제출: <strong className="text-blue-700 font-mono">{totalSubmissions}명</strong></span>
@@ -449,6 +566,156 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
+          {/* Live App Session Monitor & Remote Forced Lockout */}
+          <div className="p-4 border border-indigo-200 bg-indigo-50/50 rounded-xl space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                  <Radio className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs sm:text-sm font-bold text-indigo-950 flex items-center gap-2 flex-wrap">
+                    <span>실시간 앱 접속자 관리 &amp; 원격 차단</span>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold">
+                      현재 접속 중 {liveSessions.length}명
+                    </span>
+                    {duplicateLiveNames.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] bg-red-600 text-white font-bold animate-pulse">
+                        ⚠️ 동일 이름 중복 접속: {duplicateLiveNames.join(', ')}
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-[11px] text-indigo-800 mt-0.5">
+                    앱에 입장한 학생(우리반·타반 모두)의 실시간 사용 여부(ON/OFF)와 현재 화면을 확인하고, 의심 시 즉시 <strong>보안 화면으로 강제 종료</strong>할 수 있습니다.
+                  </p>
+                </div>
+              </div>
+
+              {endedSessions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearEndedSessions}
+                  className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg flex items-center gap-1 self-start sm:self-auto shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-slate-500" />
+                  <span>종료 기록 정리 ({endedSessions.length})</span>
+                </button>
+              )}
+            </div>
+
+            {sessions.length === 0 ? (
+              <div className="p-4 bg-white/80 rounded-lg border border-indigo-100 text-center text-xs text-slate-500">
+                현재 보안 잠금을 통과해 접속 중인 기기가 없습니다. 학생이 입장하면 실시간 상태가 표시됩니다.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto">
+                {sessions.map((s) => {
+                  const isLive = isSessionLive(s);
+                  const isKicked = s.status === 'kicked';
+                  const cleanName = s.studentName.trim().replace(/\s+/g, '');
+                  const isDuplicate = isLive && (liveNameCounts[cleanName] || 0) > 1;
+                  const tabLabel = TAB_LABELS[s.currentTab] || s.currentTab || '학습 중';
+
+                  return (
+                    <div
+                      key={s.id}
+                      className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 bg-white shadow-2xs ${
+                        isDuplicate
+                          ? 'border-red-400 ring-1 ring-red-300 bg-red-50/40'
+                          : isLive
+                          ? s.isOurClass
+                            ? 'border-emerald-300'
+                            : 'border-amber-300 bg-amber-50/30'
+                          : 'border-slate-200 opacity-75'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {isLive ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] border border-emerald-300">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                              실시간 ON
+                            </span>
+                          ) : isKicked ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-red-100 text-red-800 font-bold text-[10px] border border-red-200">
+                              강제 종료됨
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold text-[10px] border border-slate-200">
+                              접속 OFF
+                            </span>
+                          )}
+
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                              s.isOurClass
+                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                : 'bg-red-100 text-red-700 border border-red-200'
+                            }`}
+                          >
+                            {s.isOurClass ? '우리반' : '🚨 타반'} · {s.grade}학년 {s.classNum}반
+                          </span>
+
+                          <span className="font-bold text-slate-900">
+                            {s.studentNumber}번 {s.studentName}
+                          </span>
+
+                          {isDuplicate && (
+                            <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">
+                              ⚠️ 동일 이름 중복 의심
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center gap-1 text-slate-600 font-medium">
+                            <Laptop className="w-3 h-3 text-slate-400" />
+                            {s.deviceLabel}
+                          </span>
+                          <span>·</span>
+                          <span className="text-indigo-700 font-semibold">{tabLabel}</span>
+                          <span>·</span>
+                          <span>
+                            최근 활동{' '}
+                            {new Date(s.lastActiveAt).toLocaleTimeString('ko-KR', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              second: '2-digit',
+                            })}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {isLive ? (
+                          <button
+                            type="button"
+                            onClick={() => handleKickSession(s)}
+                            disabled={kickingId === s.id}
+                            className="px-2.5 py-1.5 text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors flex items-center gap-1 shadow-2xs min-h-[34px] disabled:opacity-50"
+                            title="학생의 앱 화면을 즉시 보안 잠금 화면으로 되돌립니다"
+                          >
+                            <Ban className="w-3.5 h-3.5" />
+                            <span>{kickingId === s.id ? '차단 중...' : '강제 종료'}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSession(s)}
+                            className="p-1.5 text-slate-400 hover:text-red-600 rounded hover:bg-red-50 min-h-[34px] min-w-[34px] flex items-center justify-center"
+                            title="종료된 세션 기록 삭제"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* App Entry & Security Log Section: BOTH 우리반 and 타반 */}
           {alerts.length > 0 && (
             <div

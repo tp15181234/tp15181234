@@ -35,7 +35,7 @@ export const CLASS_5_ROSTER: string[] = [
 
 export const TEACHER_NAME = '이은자';
 export const TEACHER_EMAIL = 'tp15181234@gmail.com';
-export const SECRET_GATE_PIN = '15181234';
+export const SECRET_GATE_PIN = '151800123';
 
 /**
  * 1학년 5반 공식 소속 여부 판별 함수
