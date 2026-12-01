@@ -654,53 +654,47 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
           </div>
 
           {/* 5. Machine Learning vs Deep Learning Comparison Table */}
-          <div className="bg-white rounded-2xl border border-indigo-200 p-4 sm:p-6 shadow-xs space-y-4 overflow-hidden">
+          <div className="bg-white rounded-2xl border border-indigo-200 p-4 sm:p-6 shadow-xs space-y-3 overflow-hidden">
             <div className="border-b border-indigo-100 pb-3">
               <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                5. 머신러닝(기계학습)과 딥러닝의 핵심 차이 한눈에 보기
+                5. 머신러닝(기계학습)과 딥러닝의 핵심 차이
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                딥러닝은 머신러닝의 한 종류이지만, <strong>누가 특징을 찾는지</strong>와 <strong>데이터·장비 규모</strong>에서 큰 차이가 있습니다.
+                딥러닝은 머신러닝에 포함되지만, <strong>특징(힌트)을 누가 찾는지</strong>가 가장 큰 차이입니다.
               </p>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left border-collapse min-w-[520px]">
+              <table className="w-full text-xs text-left border-collapse min-w-[440px]">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-900 font-bold">
-                    <th className="py-2.5 px-3">비교 기준</th>
-                    <th className="py-2.5 px-3 text-blue-700">전통적 머신러닝 (ML)</th>
-                    <th className="py-2.5 px-3 text-violet-700">딥러닝 (DL · 심층신경망)</th>
+                    <th className="py-2.5 px-3">구분</th>
+                    <th className="py-2.5 px-3 text-blue-700">머신러닝 (ML)</th>
+                    <th className="py-2.5 px-3 text-violet-700">딥러닝 (DL)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   <tr>
-                    <td className="py-2.5 px-3 font-bold text-slate-900">특징(힌트) 추출 방법</td>
-                    <td className="py-2.5 px-3"><strong>사람이 직접</strong> 중요한 특징을 골라 입력해 줌</td>
-                    <td className="py-2.5 px-3">여러 은닉층을 거치며 <strong>AI가 스스로</strong> 특징을 찾아냄</td>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">특징(힌트) 찾기</td>
+                    <td className="py-2.5 px-3"><strong>사람이 직접</strong> 정해 줌</td>
+                    <td className="py-2.5 px-3"><strong>AI가 스스로</strong> 찾아냄</td>
                   </tr>
                   <tr>
-                    <td className="py-2.5 px-3 font-bold text-slate-900">필요한 데이터 양</td>
-                    <td className="py-2.5 px-3">비교적 <strong>적은 데이터</strong>로도 잘 학습됨</td>
-                    <td className="py-2.5 px-3">수만~수억 건의 <strong>방대한 빅데이터</strong>가 필요함</td>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">필요한 데이터</td>
+                    <td className="py-2.5 px-3">비교적 <strong>적은 데이터</strong>도 가능</td>
+                    <td className="py-2.5 px-3"><strong>아주 많은 데이터</strong>가 필요함</td>
                   </tr>
                   <tr>
-                    <td className="py-2.5 px-3 font-bold text-slate-900">컴퓨터 성능 · 시간</td>
-                    <td className="py-2.5 px-3">일반 CPU로도 <strong>빠르게</strong> 학습 가능</td>
-                    <td className="py-2.5 px-3">연산량이 많아 고성능 <strong>GPU</strong>와 긴 학습 시간 필요</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-3 font-bold text-slate-900">결과 이유 해석</td>
-                    <td className="py-2.5 px-3">어떤 기준으로 판단했는지 <strong>설명·이해가 쉬움</strong></td>
-                    <td className="py-2.5 px-3">은닉층이 깊고 복잡해 내부 이유 해석이 어려움 (블랙박스)</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-3 font-bold text-slate-900">대표 활용 예</td>
-                    <td className="py-2.5 px-3">표 데이터 예측, 스팸 분류, k-평균·KNN 군집화</td>
-                    <td className="py-2.5 px-3">사진·얼굴 인식(CNN), 자연어 번역, 음성 인식, 생성 AI</td>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">잘하는 문제</td>
+                    <td className="py-2.5 px-3">숫자 표, 간단한 분류·예측</td>
+                    <td className="py-2.5 px-3">사진, 목소리, 번역 등 복잡한 문제</td>
                   </tr>
                 </tbody>
               </table>
+            </div>
+
+            <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-100 text-xs text-indigo-950 font-semibold">
+              💡 한 줄 핵심: <strong>머신러닝 ⊃ 딥러닝</strong>이며, 사람이 힌트를 정해주면 <strong>머신러닝</strong>, AI가 스스로 힌트까지 찾으면 <strong>딥러닝</strong>입니다!
             </div>
           </div>
 

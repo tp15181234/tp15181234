@@ -855,43 +855,46 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
           {/* 5) 머신러닝(ML) vs 딥러닝(DL) 핵심 차이 */}
           <div className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/30 space-y-2 text-xs">
             <div className="font-bold text-indigo-950">
-              ⚖️ 머신러닝(기계학습)과 딥러닝의 핵심 차이 한눈에 정리
+              ⚖️ 머신러닝(기계학습)과 딥러닝의 핵심 차이
             </div>
             <div className={forPdf ? '' : 'overflow-x-auto'}>
               <table
                 className={`w-full text-[11px] text-left border-collapse bg-white rounded-lg overflow-hidden border border-indigo-100 ${
-                  forPdf ? '' : 'min-w-[460px]'
+                  forPdf ? '' : 'min-w-[420px]'
                 }`}
               >
                 <thead>
                   <tr className="bg-indigo-50 border-b border-indigo-200 text-slate-900 font-bold">
                     <th className="py-2 px-3">구분</th>
                     <th className="py-2 px-3 text-blue-700">머신러닝 (ML)</th>
-                    <th className="py-2 px-3 text-violet-700">딥러닝 (DL · 심층신경망)</th>
+                    <th className="py-2 px-3 text-violet-700">딥러닝 (DL)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   <tr>
-                    <td className="py-2 px-3 font-bold">특징 추출</td>
+                    <td className="py-2 px-3 font-bold">특징(힌트) 찾기</td>
                     <td className="py-2 px-3">
-                      <strong>사람이 직접</strong> 중요한 특징을 골라줌
+                      <strong>사람이 직접</strong> 정해 줌
                     </td>
                     <td className="py-2 px-3">
-                      여러 은닉층을 거치며 <strong>AI가 스스로</strong> 특징을 찾음
+                      <strong>AI가 스스로</strong> 찾아냄
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-2 px-3 font-bold">데이터·성능</td>
-                    <td className="py-2 px-3">적은 데이터 · 일반 CPU로도 빠르게 학습</td>
-                    <td className="py-2 px-3">방대한 빅데이터 + 고성능 GPU 필요</td>
+                    <td className="py-2 px-3 font-bold">필요한 데이터</td>
+                    <td className="py-2 px-3">비교적 적은 데이터도 가능</td>
+                    <td className="py-2 px-3">아주 많은 데이터가 필요함</td>
                   </tr>
                   <tr>
-                    <td className="py-2 px-3 font-bold">이해하기</td>
-                    <td className="py-2 px-3">결과 이유를 사람이 설명하기 쉬움</td>
-                    <td className="py-2 px-3">내부 은닉층이 복잡해 이유 해석 어려움 (블랙박스)</td>
+                    <td className="py-2 px-3 font-bold">잘하는 문제</td>
+                    <td className="py-2 px-3">숫자 표, 간단한 분류·예측</td>
+                    <td className="py-2 px-3">사진, 목소리, 번역 등 복잡한 문제</td>
                   </tr>
                 </tbody>
               </table>
+            </div>
+            <div className="text-[11px] font-semibold text-indigo-900">
+              💡 핵심: <strong>머신러닝 ⊃ 딥러닝</strong> | 사람이 특징을 고르면 머신러닝, AI가 스스로 특징까지 찾으면 딥러닝!
             </div>
           </div>
         </div>
