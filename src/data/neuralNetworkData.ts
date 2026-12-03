@@ -24,7 +24,7 @@ export const NN_CONCEPT_CARDS: NNConceptCard[] = [
     term: '인공신경망 (ANN)',
     english: 'Artificial Neural Network',
     badge: '전체 구조',
-    summary: '사람의 뇌 속 뉴런(신경세포)들이 연결되어 신호를 주고받는 원리를 모방한 인공지능 모델입니다.',
+    summary: '인공적으로 인간의 뇌 신경망을 모방하여 구성한 신경망이라는 전체 개념을 의미하며 신경망이라고도 부른다.',
     detail:
       '수많은 인공 뉴런(노드)이 층(Layer)을 이루어 연결되어 있으며, 데이터를 받아 가중치를 계산하고 활성화 함수를 거쳐 결과를 예측하거나 분류합니다.',
     examPoint: '뇌의 뉴런(신경세포) 연결 구조를 본떠 만든 모델 = 인공신경망(ANN)',
@@ -35,7 +35,7 @@ export const NN_CONCEPT_CARDS: NNConceptCard[] = [
     term: '퍼셉트론',
     english: 'Perceptron',
     badge: '기본 단위',
-    summary: '인공신경망을 이루는 가장 기본이 되는 단일 인공 뉴런 모델입니다.',
+    summary: '인공신경망을 이루는 가장 기본이 되는 구성 요소이고 다수의 신호를 입력값과 하나의 신호로 출력한다.',
     detail:
       '여러 개의 입력 신호를 받아 각각의 중요도인 가중치(Weight)를 곱해 모두 더한 다음, 활성화 함수를 통과시켜 하나의 출력값을 내보냅니다. 은닉층이 없는 단일 층 구조는 단층 퍼셉트론이라고 합니다.',
     examPoint: '입력 × 가중치의 합 → 활성화 함수 → 출력으로 동작하는 신경망의 최소 단위',
@@ -68,7 +68,7 @@ export const NN_CONCEPT_CARDS: NNConceptCard[] = [
     term: '은닉층',
     english: 'Hidden Layer',
     badge: '층 구조 ②',
-    summary: '입력층과 출력층 사이에서 데이터의 특징과 패턴을 추출·가공하는 중간층입니다.',
+    summary: '은닉층으로 들어온 값과 가중치를 계산한 값을 활성화 함수로 비선형적으로 변환해 다음 층에 전달한다.',
     detail:
       '외부에서 입력값과 최종 출력값은 직접 보이지만, 중간 계산 과정은 외부에 드러나지 않아 "은닉층(숨겨진 층)"이라고 부릅니다. 은닉층이 많을수록 선, 면, 형태 등 더 복잡하고 추상적인 패턴을 학습할 수 있습니다.',
     examPoint: '입력층과 출력층 사이에 위치해 핵심 특징을 추출하는 중간 처리층',
@@ -90,10 +90,10 @@ export const NN_CONCEPT_CARDS: NNConceptCard[] = [
     term: '활성화 함수',
     english: 'Activation Function',
     badge: '신호 결정',
-    summary: '입력 신호와 가중치를 곱해 더한 값(가중합)을 받아 다음 층으로 신호를 전달할지, 얼마나 강하게 보낼지 결정하는 함수입니다.',
+    summary: '입력 신호와 가중치를 곱해 더한 값(가중합)을 받아 다음 층으로 신호를 전달할지, 얼마나 강하게 보낼지 결정하는 함수입니다. 입력된 값의 가중합을 비선형적으로 변환해 출력하는 함수이다.',
     detail:
       '단순한 직선 계산(선형 결합)만으로는 복잡한 곡선·패턴 문제를 풀 수 없기 때문에, 기준치(임계값)를 넘으면 신호를 통과시키거나 비선형적으로 변환해 출력합니다. (예: 계단 함수, 시그모이드 함수, ReLU 함수)',
-    examPoint: '가중합을 받아 출력(신호 전달 여부 및 크기)을 결정하는 함수',
+    examPoint: '입력된 값의 가중합을 비선형적으로 변환해 출력하는 함수이다',
     accent: 'cyan',
   },
   {
@@ -103,7 +103,7 @@ export const NN_CONCEPT_CARDS: NNConceptCard[] = [
     badge: '확장과 딥러닝',
     summary: '은닉층을 1개 이상 쌓은 다층 퍼셉트론(MLP)에서 은닉층을 여러 층 깊게 쌓으면 심층 신경망(DNN)이 되며, 이를 이용한 학습이 딥러닝입니다.',
     detail:
-      '① 다층 퍼셉트론(MLP): 입력층과 출력층 사이에 은닉층을 1개 이상 추가한 신경망\n② 심층 신경망(DNN): 은닉층이 여러 개(2개 이상) 깊게 구성된 다층 신경망\n③ 딥러닝(Deep Learning): 심층 신경망을 활용해 방대한 데이터에서 스스로 특징을 추출하고 학습하는 기계학습의 한 분야',
+      '① 다층 퍼셉트론(MLP): 입력층과 출력층 사이에 은닉층을 1개 이상 추가한 신경망\n② 심층 신경망(DNN): 은닉층이 여러 개(2개 이상) 깊게 구성된 다층 신경망\n③ 딥러닝(Deep Learning): 심층 신경망을 활용해 입력 데이터의 복잡한 패턴을 학습하고 문제를 해결하기 위해서 개발된 분야이다',
     examPoint: '단층 퍼셉트론 → 은닉층 추가(다층 퍼셉트론, MLP) → 깊은 은닉층(심층 신경망, DNN) → 학습 방법(딥러닝)',
     accent: 'teal',
   },
@@ -125,7 +125,7 @@ export const NN_CONCEPT_CARDS: NNConceptCard[] = [
     badge: '딥러닝 활용',
     summary: '딥러닝은 컴퓨터의 눈(컴퓨터 비전), 글 이해(자연어 처리), 귀(음성 인식), 창작(생성) 4가지 분야에 쓰입니다.',
     detail:
-      '① 컴퓨터 비전(Computer Vision): 사진·영상 속 물체나 얼굴을 알아보고 자율주행 자동차의 눈 역할을 하는 분야\n② 자연어 처리(NLP): 사람이 쓰는 말과 글을 이해해 외국어 번역, 글 요약, AI 챗봇에 쓰는 분야\n③ 음성 인식(Speech Recognition): 사람 목소리를 듣고 글자로 받아 적거나 AI 비서가 알아듣게 하는 분야\n④ 생성(Generation): 배운 내용을 바탕으로 새로운 그림, 글, 음악, 영상을 직접 만들어내는 분야',
+      '① 컴퓨터 비전(Computer Vision): 컴퓨터가 이미지와 영상에서 객체를 식별하고 특성을 파악하는 분야이다.\n② 자연어 처리(NLP): 컴퓨터가 사람이 사용하는 언어인 자연어를 이해하고 처리하는 분야이다.\n③ 음성 인식(Speech Recognition): 사람의 음성 명령을 컴퓨터가 이해하고 처리하는 분야이다.\n④ 생성(Generation): 텍스트, 이미지, 음성, 영상과 같은 콘텐츠를 생성하거나 변환하는 기술을 연구하는 분야이다.',
     examPoint: '딥러닝 4대 활용 분야 = 컴퓨터 비전 · 자연어 처리 · 음성 인식 · 생성',
     accent: 'violet',
   },
@@ -145,19 +145,19 @@ export const NN_CONCEPT_CARDS: NNConceptCard[] = [
 export const NN_SPEED_QUIZ_LIST: NNSpeedQuizItem[] = [
   {
     id: 'nn-sq-1',
-    question: '사람의 뇌 속 뉴런(신경세포)이 서로 연결되어 정보를 처리하는 구조를 모방해 만든 인공지능 모델의 전체 명칭은?',
+    question: '인공적으로 인간의 뇌 신경망을 모방하여 구성한 신경망이라는 전체 개념을 의미하며 신경망이라고도 부르는 모델은?',
     hint: '줄여서 ANN(Artificial Neural Network)이라고 부릅니다.',
     options: ['인공신경망 (ANN)', '활성화 함수', '연관 규칙', '선형 회귀'],
     correctAnswer: '인공신경망 (ANN)',
-    explanation: '인공신경망(ANN)은 생물학적 뇌의 뉴런과 시냅스 연결 구조를 수학적·전산적으로 본떠 만든 모델입니다.',
+    explanation: '인공신경망(ANN)은 인공적으로 인간의 뇌 신경망을 모방하여 구성한 신경망이라는 전체 개념을 의미하며 신경망이라고도 부릅니다.',
   },
   {
     id: 'nn-sq-2',
-    question: '인공신경망을 구성하는 가장 기본 단위로, 여러 입력에 가중치를 곱해 더한 뒤 활성화 함수를 거쳐 출력을 내보내는 모델은?',
+    question: '인공신경망을 이루는 가장 기본이 되는 구성 요소로, 다수의 신호를 입력값으로 받아 하나의 신호로 출력하는 모델은?',
     hint: '인공 뉴런 1개의 기본 구조입니다.',
     options: ['퍼셉트론 (Perceptron)', '불용어 (Stopword)', 'k-평균 (K-Means)', '토큰화 (Tokenization)'],
     correctAnswer: '퍼셉트론 (Perceptron)',
-    explanation: '퍼셉트론은 다수의 입력 신호를 받아 가중합과 활성화 함수를 통해 하나의 신호를 출력하는 인공신경망의 가장 기본 단위입니다.',
+    explanation: '퍼셉트론은 인공신경망을 이루는 가장 기본이 되는 구성 요소이고 다수의 신호를 입력값과 하나의 신호로 출력합니다.',
   },
   {
     id: 'nn-sq-3',
@@ -177,11 +177,11 @@ export const NN_SPEED_QUIZ_LIST: NNSpeedQuizItem[] = [
   },
   {
     id: 'nn-sq-5',
-    question: '입력층과 출력층 사이에 위치하며, 외부에서는 직접 보이지 않지만 데이터의 핵심 특징과 복잡한 패턴을 추출·처리하는 중간층은?',
+    question: '입력층과 출력층 사이에 위치하며, 들어온 값과 가중치를 계산한 값을 활성화 함수로 비선형적으로 변환해 다음 층에 전달하는 층은?',
     hint: '숨겨져 있는 중간 층이라는 뜻입니다.',
     options: ['입력층 (Input Layer)', '은닉층 (Hidden Layer)', '출력층 (Output Layer)', '가중치 (Weight)'],
     correctAnswer: '은닉층 (Hidden Layer)',
-    explanation: '은닉층(Hidden Layer)은 입력층과 출력층 사이에서 데이터의 특징을 추출하고 변환하는 중간층입니다.',
+    explanation: '은닉층(Hidden Layer)은 은닉층으로 들어온 값과 가중치를 계산한 값을 활성화 함수로 비선형적으로 변환해 다음 층에 전달합니다.',
   },
   {
     id: 'nn-sq-6',
@@ -193,11 +193,11 @@ export const NN_SPEED_QUIZ_LIST: NNSpeedQuizItem[] = [
   },
   {
     id: 'nn-sq-7',
-    question: '가중치가 곱해진 입력 신호들의 합을 받아, 다음 층으로 신호를 보낼지 말지 또는 얼마나 출력할지 결정하는 함수는?',
-    hint: '뉴런을 활성화할지 결정하는 함수입니다.',
+    question: '입력된 값의 가중합을 비선형적으로 변환해 출력하는 함수는? (예: 시그모이드, ReLU)',
+    hint: '가중합을 비선형적으로 변환해 출력 신호를 결정하는 함수입니다.',
     options: ['활성화 함수', '출력층', '은닉층', 'kNN 함수'],
     correctAnswer: '활성화 함수',
-    explanation: '활성화 함수(Activation Function)는 가중합 결과를 변환하여 다음 뉴런으로 전달할 출력 신호를 결정합니다.',
+    explanation: '활성화 함수(Activation Function)는 입력된 값의 가중합을 비선형적으로 변환해 출력하는 함수입니다. (예: 시그모이드, ReLU)',
   },
   {
     id: 'nn-sq-8',
@@ -217,17 +217,17 @@ export const NN_SPEED_QUIZ_LIST: NNSpeedQuizItem[] = [
   },
   {
     id: 'nn-sq-10',
-    question: '심층 신경망(DNN) 등 여러 층의 인공신경망을 이용해 방대한 데이터로부터 기계가 스스로 핵심 특징을 찾아내며 학습하는 기술 분야는?',
+    question: '심층 신경망을 활용해 입력 데이터의 복잡한 패턴을 학습하고 문제를 해결하기 위해서 개발된 분야는?',
     hint: '기계학습의 하위 분야이자 깊은 학습을 뜻합니다.',
     options: ['딥러닝 (Deep Learning)', '토큰화 (Tokenization)', '연관 규칙 (Association Rule)', '규칙 기반 코딩'],
     correctAnswer: '딥러닝 (Deep Learning)',
-    explanation: '딥러닝(Deep Learning)은 심층 신경망을 기반으로 데이터 속 복잡한 패턴과 특징을 스스로 추출하여 학습하는 기계학습의 한 분야입니다.',
+    explanation: '딥러닝(Deep Learning)은 심층 신경망을 활용해 입력 데이터의 복잡한 패턴을 학습하고 문제를 해결하기 위해서 개발된 분야입니다.',
   },
   {
     id: 'nn-sq-11',
     question: '텐서플로 플레이그라운드에서 실험할 때 입력이 0 이하이면 0을, 0보다 크면 입력값 그대로를 출력해 딥러닝 은닉층에서 가장 많이 쓰이는 활성화 함수는?',
     hint: 'Sigmoid의 기울기 소실 단점을 개선한 함수입니다.',
-    options: ['ReLU (렐루)', 'Sigmoid (시그모이드)', '계단 함수', 'k-평균'],
+    options: ['ReLU (렐루)', 'Sigmoid (시그모이드)', '토큰화', 'k-평균'],
     correctAnswer: 'ReLU (렐루)',
     explanation: 'ReLU는 음수는 0으로 차단하고 양수는 그대로 통과시켜 계산이 빠르고 깊은 신경망에서도 기울기 소실 문제를 크게 줄여 줍니다.',
   },
@@ -241,11 +241,11 @@ export const NN_SPEED_QUIZ_LIST: NNSpeedQuizItem[] = [
   },
   {
     id: 'nn-sq-13',
-    question: '딥러닝의 주요 활용 분야 중 사진·영상 속 물체나 얼굴을 인식하고 자율주행 자동차의 눈 역할을 하는 분야는?',
+    question: '딥러닝의 4대 활용 분야 중 "컴퓨터가 이미지와 영상에서 객체를 식별하고 특성을 파악하는 분야"는?',
     hint: '시각(Vision) 데이터를 다루는 분야입니다.',
-    options: ['컴퓨터 비전 (Computer Vision)', '음성 인식', '자연어 처리', '연관 규칙'],
+    options: ['컴퓨터 비전 (Computer Vision)', '음성 인식', '자연어 처리', '생성'],
     correctAnswer: '컴퓨터 비전 (Computer Vision)',
-    explanation: '컴퓨터 비전은 이미지나 동영상에서 객체를 탐지·분류하고 장면을 이해하는 딥러닝 핵심 활용 분야입니다.',
+    explanation: '컴퓨터 비전은 컴퓨터가 이미지와 영상에서 객체를 식별하고 특성을 파악하는 딥러닝 활용 분야입니다.',
   },
   {
     id: 'nn-sq-14',

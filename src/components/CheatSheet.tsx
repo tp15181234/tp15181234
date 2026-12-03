@@ -97,22 +97,22 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
 
           <div className={`${grid2} text-xs`}>
             <div className="p-3.5 rounded-lg border border-indigo-200 bg-indigo-50/40 space-y-1.5">
-              <div className="font-bold text-indigo-950">기계학습 5대 주요 유형</div>
+              <div className="font-bold text-indigo-950">기계학습 6대 주요 유형</div>
               <ul className="text-slate-700 space-y-1 leading-relaxed">
                 <li>
-                  • <strong>분류:</strong> 정해진 종류 중 하나 고르기 (스팸 메일, 개/고양이)
+                  • <strong>분류·예측:</strong> 여러 그룹 중 하나로 나누는 것, 미래의 값을 추정하거나 결정하는 것 (개/고양이, 가격 예측)
                 </li>
                 <li>
-                  • <strong>예측:</strong> 이어지는 숫자로 미래 값 맞히기 (내일 기온, 점수)
+                  • <strong>인식:</strong> 무언가를 인식하고 이해하는 것 (감정 상태 체크)
                 </li>
                 <li>
-                  • <strong>군집:</strong> 정답 없이 닮은 데이터끼리 자동으로 모으기
+                  • <strong>군집:</strong> 비슷한 데이터를 같은 그룹으로 묶는 것
                 </li>
                 <li>
-                  • <strong>자연어 처리:</strong> 사람이 쓰는 말과 글을 이해·번역·요약
+                  • <strong>자연어 처리:</strong> 사람이 쓰는 언어를 이해하고 처리하게 하는 것
                 </li>
                 <li>
-                  • <strong>생성:</strong> 배운 패턴으로 새 글·그림·음악 만들어내기
+                  • <strong>생성:</strong> 새로운 데이터나 콘텐츠를 만드는 것
                 </li>
               </ul>
             </div>
@@ -590,7 +590,7 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
                     <span className="text-[10px] text-emerald-700 block mt-1">
                       대표 예시: <strong>장바구니 분석(Market Basket Analysis)</strong>
                       <br />
-                      &quot;기저귀를 산 고객이 맥주도 함께 구매한다&quot;, 연관 상품 추천
+                      &quot;치킨을 산 고객은 콜라도 함께 구매한다&quot;, 연관 상품 추천
                     </span>
                   </div>
                 </div>
@@ -681,7 +681,7 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
                 <strong className="text-red-700 block mb-0.5">
                   ⚠️ 함정 3: 마트 영수증 장바구니 분석 = 연관 규칙 (비지도학습)
                 </strong>
-                &quot;기저귀를 사면 맥주도 함께 산다&quot;처럼 어떤 사건이 함께 일어나는지 동시 발생
+                &quot;치킨을 사면 콜라도 함께 산다&quot;처럼 어떤 사건이 함께 일어나는지 동시 발생
                 규칙을 찾는 것은 무조건 <strong>비지도학습의 연관 규칙</strong>입니다!
               </div>
             </div>
@@ -714,8 +714,7 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
                 🧠 인공신경망 (ANN, Artificial Neural Network)
               </div>
               <p className="text-slate-700 leading-relaxed">
-                사람의 뇌 속 <strong>뉴런(신경세포)</strong>이 서로 연결되어 신호를 주고받으며 학습하는
-                원리를 본떠 만든 인공지능 모델입니다.
+                인공적으로 인간의 <strong>뇌 신경망을 모방하여</strong> 구성한 신경망이라는 전체 개념을 의미하며 신경망이라고도 부른다
               </p>
               <div className="text-[11px] font-bold text-blue-800 bg-white/80 px-2.5 py-1.5 rounded border border-blue-100">
                 포함 관계: 인공지능(AI) ⊃ 기계학습(ML) ⊃ 인공신경망(ANN) ⊃ 딥러닝
@@ -725,9 +724,7 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
             <div className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/50 space-y-1.5">
               <div className="font-bold text-sm text-indigo-900">⚡ 퍼셉트론 (Perceptron)</div>
               <p className="text-slate-700 leading-relaxed">
-                인공신경망을 이루는 <strong>가장 기본 단위(인공 뉴런)</strong>입니다. 여러 입력에
-                각각의 <strong>가중치</strong>를 곱해 모두 더한 뒤 <strong>활성화 함수</strong>를 거쳐
-                하나의 출력을 내보냅니다.
+                인공신경망을 이루는 <strong>가장 기본이 되는 구성 요소이고</strong> 다수의 신호를 입력값과 하나의 신호로 출력한다.
               </p>
               <div className="text-[11px] font-mono font-bold text-indigo-800 bg-white/80 px-2.5 py-1.5 rounded border border-indigo-100">
                 입력(x) × 가중치(w)의 합 → 활성화 함수 → 출력(y)
@@ -756,8 +753,7 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
             <div className="p-3 rounded-xl border border-violet-200 bg-violet-50/50 space-y-1">
               <div className="font-bold text-violet-900">③ 은닉층 (Hidden Layer)</div>
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                입력층과 출력층 사이에서 데이터의 <strong>특징과 패턴을 추출·처리하는 중간층</strong>
-                입니다.
+                은닉층으로 들어온 값과 가중치를 계산한 값을 <strong>활성화 함수로 비선형적으로</strong> 변환해 다음 층에 전달한다
               </p>
             </div>
 
@@ -772,7 +768,7 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
               <div className="font-bold text-cyan-900">⑤ 활성화 함수</div>
               <p className="text-[11px] text-slate-600 leading-relaxed">
                 가중합을 받아 다음 층으로 <strong>신호를 전달할지 여부와 세기</strong>를 결정하는
-                함수입니다. (예: 계단, 시그모이드, ReLU)
+                함수입니다. 입력된 값의 가중합을 비선형적으로 변환해 출력하는 함수이다. (예:시그모이드, ReLU)
               </p>
             </div>
           </div>
@@ -844,10 +840,10 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
             <div className="p-4 rounded-xl border border-violet-200 bg-violet-50/40 space-y-1.5">
               <div className="font-bold text-violet-950">딥러닝 주요 활용 분야 4가지</div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                ① <strong>컴퓨터 비전</strong> (사진·영상 속 얼굴·사물 인식, 자율주행 자동차의 눈)
-                <br />② <strong>자연어 처리</strong> (외국어 번역, 긴 글 요약, AI 챗봇 대화)
-                <br />③ <strong>음성 인식</strong> (사람 목소리를 받아 적어 글자로 바꾸기, AI 비서)
-                <br />④ <strong>생성</strong> (AI가 새로운 그림·글·음악·영상을 직접 만들어내기)
+                ① <strong>컴퓨터 비전</strong> (컴퓨터가 이미지와 영상에서 객체를 식별하고 특성을 파악하는 분야이다)
+                <br />② <strong>자연어 처리</strong> 컴퓨터가 사람이 사용하는 언어인 자연어를 이해하고 처리하는 분야이다)
+                <br />③ <strong>음성 인식</strong> (사람의 음성 명령을 컴퓨터가 이해하고 처리하는 분야이다)
+                <br />④ <strong>생성</strong> (텍스트, 이미지, 음성, 영상과 같은 콘텐츠를 생성하거나 변환하는 기술을 연구하는 분야이다)
               </p>
             </div>
           </div>
@@ -917,7 +913,7 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
             <div className="p-3.5 rounded-xl border border-blue-200 bg-blue-50/40 space-y-1">
               <div className="font-bold text-blue-950">ANN (인공신경망)</div>
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                사람 뇌 속 신경세포처럼 입력층·은닉층·출력층이 연결되어 판단하는 기본 모델.
+                인공적으로 인간의 뇌 신경망을 모방하여 구성한 신경망이라는 전체 개념을 의미하며 신경망이라고도 부른다.
               </p>
             </div>
             <div className="p-3.5 rounded-xl border border-violet-200 bg-violet-50/40 space-y-1">
@@ -948,7 +944,7 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
                 MNIST &amp; 28×28 · 0~255 · 2⁸ · 8비트
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                • <strong>MNIST:</strong> 0~9 손글씨 숫자 흑백 이미지 7만 장이 담긴 대표 연습 데이터.
+                • <strong>MNIST:</strong> 0~9 손글씨 숫자 흑백 이미지 7만 장이 담긴 대표 연습 데이터셋.
                 <br />• <strong>28×28:</strong> 가로 28칸 × 세로 28칸 = 총{' '}
                 <strong>784개 픽셀(작은 점)</strong>.
                 <br />• <strong>8비트 · 2⁸ · 0~255:</strong> 점 1개 진하기를{' '}

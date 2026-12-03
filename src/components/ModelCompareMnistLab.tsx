@@ -30,7 +30,7 @@ const MODELS_DATA: ModelInfo[] = [
     fullName: '인공신경망 (Artificial Neural Network)',
     category: '신경망 기본 모델',
     summary:
-      '우리 뇌의 신경세포(뉴런)가 서로 신호를 주고받는 모습을 흉내 내 만든 가장 기본적인 인공신경망이에요. 입력층·은닉층·출력층으로 이루어져 있어요.',
+      '인공적으로 인간의 뇌 신경망을 모방하여 구성한 신경망이라는 전체 개념을 의미하며 신경망이라고도 부른다. 입력층·은닉층·출력층으로 이루어져 있어요.',
     strength: '모든 신경망 모델의 출발점이 되는 기본 뼈대예요.',
     example: '간단한 숫자 분류, 합격/불합격 예측',
     accent: 'border-blue-200 bg-blue-50/50 text-blue-950',

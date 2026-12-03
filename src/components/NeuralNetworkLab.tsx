@@ -629,25 +629,25 @@ export const NeuralNetworkLab: React.FC<NeuralNetworkLabProps> = ({ onNavigateTa
               <div className="p-3.5 rounded-xl border border-blue-200 bg-blue-50/40 space-y-1">
                 <div className="font-extrabold text-blue-950">① 컴퓨터 비전</div>
                 <p className="text-slate-600 leading-relaxed">
-                  사진·동영상에서 사물, 얼굴, 글자, 보행자를 인식하고 자율주행 자동차나 의료 영상 판독에 활용합니다.
+                  컴퓨터가 이미지와 영상에서 객체를 식별하고 특성을 파악하는 분야이다.
                 </p>
               </div>
               <div className="p-3.5 rounded-xl border border-violet-200 bg-violet-50/40 space-y-1">
                 <div className="font-extrabold text-violet-950">② 자연어 처리</div>
                 <p className="text-slate-600 leading-relaxed">
-                  사람의 말과 글의 문맥을 이해해 기계 번역, 문서 요약, 감정 분석, AI 대화 시스템을 구현합니다.
+                  컴퓨터가 사람이 사용하는 언어인 자연어를 이해하고 처리하는 분야이다.
                 </p>
               </div>
               <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-1">
                 <div className="font-extrabold text-emerald-950">③ 음성 인식</div>
                 <p className="text-slate-600 leading-relaxed">
-                  마이크로 들어온 사람 목소리의 음파 데이터를 분석해 정확한 텍스트로 바꾸고 음성 비서 명령을 수행합니다.
+                  사람의 음성 명령을 컴퓨터가 이해하고 처리하는 분야이다.
                 </p>
               </div>
               <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50/40 space-y-1">
                 <div className="font-extrabold text-rose-950">④ 생성</div>
                 <p className="text-slate-600 leading-relaxed">
-                  학습한 패턴을 토대로 기존에 없던 새로운 글, 이미지, 음악, 영상, 프로그램을 창작합니다.
+                  텍스트, 이미지, 음성, 영상과 같은 콘텐츠를 생성하거나 변환하는 기술을 연구하는 분야이다.
                 </p>
               </div>
             </div>
