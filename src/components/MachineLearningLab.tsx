@@ -152,7 +152,7 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
               <span>기계학습 판별 훈련소 : [지도 · 비지도 · 강화학습]</span>
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              수업 시간에 배운 지도학습(<strong>분류·회귀</strong>), 비지도학습(<strong>군집화-k평균/kNN·연관 규칙</strong>), 그리고 <strong>강화학습</strong>의 차이를 완벽하게 구별하고 실생활 사례를 분류해 보세요!
+              수업 시간에 배운 지도학습(<strong>분류·회귀</strong>), 비지도학습(<strong>군집화-k평균·연관 규칙</strong>), 그리고 <strong>강화학습</strong>의 차이를 완벽하게 구별하고 실생활 사례를 분류해 보세요!
             </p>
           </div>
 
@@ -629,7 +629,7 @@ export const MachineLearningLab: React.FC<MachineLearningLabProps> = ({ onNaviga
                   <strong className="text-emerald-900 block font-bold">Q. 비슷한 특성끼리 몇 개의 무리(그룹)로 묶는가?</strong>
                   <span className="text-slate-600 block mt-0.5">
                     → <strong>비지도학습 (군집화)</strong> 선택!<br />
-                    ★ 대표 알고리즘: <strong>k-평균 (K-Means)</strong>, <strong>kNN (k-최근접 이웃)</strong> 거리 계산
+                    ★ 대표 알고리즘: <strong>k-평균 (K-Means)</strong>, <strong>kNN</strong> 거리 계산
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-white border border-teal-200">

@@ -574,7 +574,6 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
                     </span>
                     <span className="text-[10px] text-emerald-700 block mt-1">
                       대표 알고리즘: <strong>k-평균(K-Means)</strong>,{' '}
-                      <strong>kNN(k-최근접 이웃 거리 판별)</strong>
                       <br />
                       예: 쇼핑몰 고객 소비 패턴별 그룹화, 유사 뉴스 기사 묶기
                     </span>

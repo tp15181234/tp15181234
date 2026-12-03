@@ -107,7 +107,7 @@ export const INITIAL_QUESTIONS: Question[] = [
     question: '정답(레이블)이 없는 대규모 고객 데이터를 유사한 소비 특성을 가진 여러 그룹으로 묶으려고 한다. 이에 해당하는 기계학습 유형과 대표 알고리즘으로 가장 알맞은 것은?',
     choices: [
       '지도학습 - 선형 회귀 (Linear Regression)',
-      '비지도학습 - 군집화 (Clustering: k-평균, kNN 등)',
+      '비지도학습 - 군집화 (Clustering: k-평균)',
       '강화학습 - 큐러닝 (Q-Learning)',
       '지도학습 - 의사결정나무 분류 (Decision Tree)',
       '비지도학습 - 자연어 토큰화 (Tokenization)'
