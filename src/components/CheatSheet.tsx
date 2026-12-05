@@ -409,7 +409,7 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
                 <span>기억하기: if 조건문의 콜론(:)과 들여쓰기(Indentation)</span>
               </div>
               <p className="text-xs text-slate-700 mt-1 leading-relaxed">
-                파이썬은 중괄호({}) 대신 <strong className="text-blue-800">콜론(:)</strong>과{' '}
+                파이썬은 괄호{} 대신 <strong className="text-blue-800">콜론(:)</strong>과{' '}
                 <strong className="text-blue-800">들여쓰기(스페이스 4칸 또는 Tab)</strong>로 코드의
                 포함 관계를 결정합니다. 들여쓰기를 하지 않으면 <em>IndentationError</em>가 발생합니다.
               </p>
