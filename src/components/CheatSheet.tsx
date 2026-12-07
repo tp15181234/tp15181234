@@ -1284,16 +1284,17 @@ export const CheatSheet: React.FC<CheatSheetProps> = ({
     setPendingAutoAction(type);
     setWaitModalAction(type);
 
+    notifyTeacherPush({
+      type: 'cheatsheet',
+      eventId: `req-${sessionId}-${Date.now()}`,
+      grade: studentInfo?.grade || '1',
+      classNum: studentInfo?.classNum || '5',
+      studentNumber: studentInfo?.studentNumber || '0',
+      studentName: studentInfo?.studentName || '학생',
+      requestType: type,
+    });
+
     try {
-      notifyTeacherPush({
-        type: 'cheatsheet',
-        eventId: `req-${sessionId}-${Date.now()}`,
-        grade: studentInfo?.grade || '1',
-        classNum: studentInfo?.classNum || '5',
-        studentNumber: studentInfo?.studentNumber || '0',
-        studentName: studentInfo?.studentName || '학생',
-        requestType: type,
-      });
       const record = await requestCheatSheetPermissionInFirestore({
         sessionId,
         grade: studentInfo?.grade || '1',

@@ -31,6 +31,7 @@ import {
   subscribeTeacherWebPush,
   sendTestPushNotification,
   checkAndHealTeacherPush,
+  isStandalonePwa,
   TeacherNotificationPermission,
 } from '../utils/teacherNotifications';
 import { isAuthorized1Class5 } from '../data/classRoster';
@@ -115,14 +116,16 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [viewingAlert, setViewingAlert] = useState<UnauthorizedAlert | null>(null);
   const [copiedNotice, setCopiedNotice] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const { isInstalled } = usePWAInstall();
+  const { isInstalled, isIOS } = usePWAInstall();
+  const isStandalone = isInstalled || isStandalonePwa();
   const [notifPermission, setNotifPermission] = useState<TeacherNotificationPermission>(() =>
     getNotificationSupport().permission
   );
+  const [isPushConnected, setIsPushConnected] = useState(false);
+  const [pushDeviceCount, setPushDeviceCount] = useState(0);
+  const [pushDiagnosticError, setPushDiagnosticError] = useState<string | null>(null);
   const [isPushEnabling, setIsPushEnabling] = useState(false);
-  const [isTestingPush, setIsTestingPush] = useState(false);
-  const [pushDeviceCount, setPushDeviceCount] = useState<number>(0);
-  const [isPushConnected, setIsPushConnected] = useState<boolean>(false);
+  const [isTestingPush, setIsTestingPush] = useState<'none' | 'instant' | 'delayed'>('none');
 
   // In-app interactive delete confirmation modal state (replaces window.confirm)
   const [itemToDelete, setItemToDelete] = useState<{
@@ -222,13 +225,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
   const isAuthorizedTeacher = currentUserEmail.trim().toLowerCase() === TEACHER_EMAIL.toLowerCase();
 
-  useEffect(() => {
-    if (!isAuthorizedTeacher) return;
-    checkAndHealTeacherPush().then((status) => {
-      setIsPushConnected(status.registered);
-      setPushDeviceCount(status.totalDevices);
-    }).catch(() => {});
-  }, [isAuthorizedTeacher]);
+  const refreshPushStatus = async () => {
+    setNotifPermission(getNotificationSupport().permission);
+    const res = await checkAndHealTeacherPush();
+    setIsPushConnected(res.registered);
+    setPushDeviceCount(res.totalDevices);
+    setPushDiagnosticError(res.registered ? null : res.error || null);
+  };
 
   const fetchSubmissionsAndAlerts = async () => {
     if (!isAuthorizedTeacher) return;
@@ -244,6 +247,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       setAlerts(alts);
       setSessions(sess);
       setCheatSheetRequests(reqs);
+      refreshPushStatus().catch(() => {});
       showToast('최신 답안, 접속 현황, 알림, 승인 요청을 불러왔습니다.');
     } catch (err) {
       console.error('Failed to load submissions or alerts:', err);
@@ -255,6 +259,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
   useEffect(() => {
     if (!isAuthorizedTeacher) return;
+    refreshPushStatus().catch(() => {});
     setLoading(true);
     const unsubSubs = subscribeSubmissions(
       (list) => {
@@ -675,40 +680,51 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs sm:text-sm font-bold text-slate-900">
-                    아이패드 앱 설치 & 알림 창 실시간 연동
+                    아이패드 앱 설치 & 잠금화면 실시간 알림 연동
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      isInstalled
+                      isStandalone
                         ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                        : 'bg-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {isInstalled ? '홈 화면 앱 실행 중' : '웹 브라우저 실행 중'}
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      notifPermission === 'granted'
-                        ? 'bg-blue-100 text-blue-800 border border-blue-200'
-                        : notifPermission === 'denied'
-                        ? 'bg-red-100 text-red-800 border border-red-200'
                         : 'bg-amber-100 text-amber-800 border border-amber-200'
                     }`}
                   >
-                    {notifPermission === 'granted'
-                      ? isPushConnected
-                        ? `푸시 연결됨 (${pushDeviceCount}대)`
-                        : '알림 허용됨 · 푸시 재연결 필요'
-                      : notifPermission === 'denied'
+                    {isStandalone
+                      ? '홈 화면 앱 실행 중'
+                      : isIOS
+                      ? 'Safari 실행 중 (홈 화면 추가 필요)'
+                      : '웹 브라우저 실행 중'}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                      notifPermission === 'denied'
+                        ? 'bg-red-100 text-red-800 border border-red-200'
+                        : isPushConnected
+                        ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                        : notifPermission === 'granted'
+                        ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                        : 'bg-amber-100 text-amber-800 border border-amber-200'
+                    }`}
+                  >
+                    {notifPermission === 'denied'
                       ? '알림 차단됨'
-                      : notifPermission === 'unsupported'
+                      : notifPermission === 'unsupported' || (!isStandalone && isIOS)
                       ? '홈 화면 추가 필요'
+                      : isPushConnected
+                      ? `잠금화면 푸시 연결됨 (${pushDeviceCount}대)`
+                      : notifPermission === 'granted'
+                      ? '푸시 연결 필요'
                       : '알림 미설정'}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  아이패드 Safari에서 <strong>공유(□↑) → 홈 화면에 추가</strong>로 앱을 설치한 뒤 아래 <strong>아이패드 알림 켜기</strong>를 누르면, 앱을 보고 있지 않아도 학생 입장·제출·요청 시 알림 창에 즉시 뜹니다.
+                  아이패드 잠금화면 알림은 Safari 탭이 아니라 <strong>공유(□↑) → 홈 화면에 추가</strong>로 설치한 앱 아이콘으로 연 뒤 <strong>아이패드 알림 켜기</strong>를 눌러 <strong>[잠금화면 푸시 연결됨]</strong> 상태가 되어야 화면이 잠겨 있어도 즉시 뜹니다.
                 </p>
+                {pushDiagnosticError && !isPushConnected && (
+                  <p className="text-[11px] font-semibold text-amber-800 bg-amber-100/80 border border-amber-300 rounded-md px-2.5 py-1">
+                    확인: {pushDiagnosticError}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -724,6 +740,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     setNotifPermission(res.permission);
                     setIsPushConnected(res.pushActive);
                     setPushDeviceCount(res.totalDevices);
+                    setPushDiagnosticError(res.pushActive ? null : res.message);
                     showToast(res.message);
                   } finally {
                     setIsPushEnabling(false);
@@ -731,41 +748,60 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors min-h-[34px] disabled:opacity-50"
               >
-                {notifPermission === 'granted' ? (
+                {isPushConnected ? (
                   <BellRing className="w-3.5 h-3.5" />
                 ) : (
                   <Bell className="w-3.5 h-3.5" />
                 )}
                 <span>
                   {isPushEnabling
-                    ? '연결 중...'
-                    : notifPermission === 'granted'
-                    ? '아이패드 알림 재연동'
+                    ? '연동 중...'
+                    : isPushConnected
+                    ? '잠금화면 푸시 재연동'
                     : '아이패드 알림 켜기'}
                 </span>
               </button>
 
               {notifPermission === 'granted' && (
-                <button
-                  type="button"
-                  disabled={isTestingPush}
-                  onClick={async () => {
-                    setIsTestingPush(true);
-                    try {
-                      const res = await sendTestPushNotification();
-                      const status = await checkAndHealTeacherPush();
-                      setIsPushConnected(status.registered);
-                      setPushDeviceCount(status.totalDevices);
-                      showToast(res.message);
-                    } finally {
-                      setIsTestingPush(false);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-300 text-xs font-bold transition-colors min-h-[34px] disabled:opacity-50"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{isTestingPush ? '발송 중...' : '테스트 알림'}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={isTestingPush !== 'none'}
+                    onClick={async () => {
+                      setIsTestingPush('instant');
+                      try {
+                        const res = await sendTestPushNotification(0);
+                        await refreshPushStatus();
+                        showToast(res.message);
+                      } finally {
+                        setIsTestingPush('none');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-300 text-xs font-bold transition-colors min-h-[34px] disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{isTestingPush === 'instant' ? '발송 중...' : '즉시 테스트'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isTestingPush !== 'none'}
+                    onClick={async () => {
+                      setIsTestingPush('delayed');
+                      showToast('5초 안에 아이패드 전원 버튼을 눌러 화면을 잠그세요! 잠금화면 알림을 보냅니다.');
+                      try {
+                        const res = await sendTestPushNotification(5000);
+                        await refreshPushStatus();
+                        showToast(res.message);
+                      } finally {
+                        setIsTestingPush('none');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors min-h-[34px] disabled:opacity-50"
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>{isTestingPush === 'delayed' ? '5초 대기 중...' : '5초 뒤 잠금화면 테스트'}</span>
+                  </button>
+                </>
               )}
             </div>
           </div>

@@ -13,7 +13,15 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
-async function getSwRegistrationSafe(timeoutMs = 2000): Promise<ServiceWorkerRegistration | null> {
+export function isStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true
+  );
+}
+
+async function getSwRegistrationSafe(timeoutMs = 2500): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
   try {
     const existing = await navigator.serviceWorker.getRegistration();
@@ -32,15 +40,22 @@ export function getNotificationSupport(): {
   supported: boolean;
   permission: TeacherNotificationPermission;
   pushSupported: boolean;
+  standalone: boolean;
 } {
   if (typeof window === 'undefined' || !('Notification' in window)) {
-    return { supported: false, permission: 'unsupported', pushSupported: false };
+    return {
+      supported: false,
+      permission: 'unsupported',
+      pushSupported: false,
+      standalone: isStandalonePwa(),
+    };
   }
   const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window;
   return {
     supported: true,
     permission: Notification.permission,
     pushSupported,
+    standalone: isStandalonePwa(),
   };
 }
 
@@ -75,7 +90,7 @@ export async function syncTeacherPushSubscription(): Promise<PushSyncResult> {
       ok: false,
       registered: false,
       totalDevices: 0,
-      error: '홈 화면에 앱을 추가(PWA 설치)해 실행해야 백그라운드 푸시가 지원됩니다.',
+      error: '아이패드에서는 Safari 공유 → 홈 화면에 추가한 앱으로 열어야 잠금화면 푸시를 받을 수 있습니다.',
     };
   }
 
@@ -101,7 +116,7 @@ export async function syncTeacherPushSubscription(): Promise<PushSyncResult> {
         ok: false,
         registered: false,
         totalDevices: 0,
-        error: '서비스 워커가 아직 준비되지 않았습니다. 앱을 새로고침하거나 홈 화면 앱으로 실행해 주세요.',
+        error: '서비스 워커가 아직 준비되지 않았습니다. 홈 화면 앱으로 다시 열어 주세요.',
       };
     }
 
@@ -190,16 +205,22 @@ export async function checkAndHealTeacherPush(): Promise<PushSyncResult> {
     const sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
     const endpoint = sub?.endpoint || '';
 
-    const res = await fetch(
-      `/api/push/status?endpoint=${encodeURIComponent(endpoint)}`,
-      {
-        headers: { Authorization: `Bearer ${idToken}` },
-      }
-    );
+    const res = await fetch(`/api/push/status?endpoint=${encodeURIComponent(endpoint)}`, {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
     if (res.ok) {
-      const data = (await res.json()) as { registered?: boolean; totalDevices?: number };
+      const data = (await res.json()) as {
+        registered?: boolean;
+        totalDevices?: number;
+        lastError?: string;
+      };
       if (data.registered) {
-        return { ok: true, registered: true, totalDevices: data.totalDevices || 1 };
+        return {
+          ok: true,
+          registered: true,
+          totalDevices: data.totalDevices || 1,
+          error: data.lastError,
+        };
       }
     }
   } catch {
@@ -222,7 +243,8 @@ export async function subscribeTeacherWebPush(): Promise<{
       permission: 'unsupported',
       pushActive: false,
       totalDevices: 0,
-      message: '이 브라우저에서는 알림 기능을 지원하지 않습니다. 아이패드에서는 Safari 공유 → 홈 화면에 추가로 앱을 설치한 뒤 실행해 주세요.',
+      message:
+        '이 화면에서는 잠금화면 알림이 지원되지 않습니다. 아이패드 Safari에서 공유(□↑) → 홈 화면에 추가로 설치한 아이콘으로 앱을 연 뒤 다시 눌러주세요.',
     };
   }
 
@@ -239,7 +261,7 @@ export async function subscribeTeacherWebPush(): Promise<{
       totalDevices: 0,
       message:
         permission === 'denied'
-          ? '알림이 차단되어 있습니다. 아이패드 설정 → 알림 → "1-5 정보"에서 알림 허용을 켜 주세요.'
+          ? '알림이 차단되어 있습니다. 아이패드 설정 → 알림 → "1-5 정보"에서 알림 허용(잠금화면 포함)을 켜 주세요.'
           : '알림 권한이 허용되지 않았습니다.',
     };
   }
@@ -251,12 +273,12 @@ export async function subscribeTeacherWebPush(): Promise<{
     pushActive: syncResult.registered,
     totalDevices: syncResult.totalDevices,
     message: syncResult.registered
-      ? `아이패드 백그라운드 푸시 연동 완료! (현재 등록 기기 ${syncResult.totalDevices}대)`
-      : `브라우저 알림은 켜졌지만 백그라운드 푸시 연결에 실패했습니다: ${syncResult.error || '홈 화면 앱에서 다시 눌러주세요.'}`,
+      ? `잠금화면 푸시 연동 완료! (현재 연결 기기 ${syncResult.totalDevices}대)`
+      : `알림은 켜졌지만 잠금화면 푸시 연결이 완료되지 않았습니다: ${syncResult.error || '홈 화면에 추가한 앱에서 다시 눌러주세요.'}`,
   };
 }
 
-export async function sendTestPushNotification(): Promise<{
+export async function sendTestPushNotification(delayMs = 0): Promise<{
   ok: boolean;
   sent: number;
   message: string;
@@ -267,34 +289,50 @@ export async function sendTestPushNotification(): Promise<{
   }
 
   try {
-    await syncTeacherPushSubscription();
+    const syncRes = await syncTeacherPushSubscription();
+    if (!syncRes.registered) {
+      return {
+        ok: false,
+        sent: 0,
+        message:
+          syncRes.error ||
+          '잠금화면 푸시가 아직 연결되지 않았습니다. 홈 화면에 추가한 앱에서 "아이패드 알림 켜기"를 먼저 눌러주세요.',
+      };
+    }
+
     const res = await fetch('/api/push/test', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
       },
+      body: JSON.stringify({ delayMs }),
     });
-    const data = (await res.json()) as { success?: boolean; sent?: number; error?: string };
+    const data = (await res.json()) as {
+      success?: boolean;
+      sent?: number;
+      lastError?: string;
+      error?: string;
+    };
     if (!res.ok || !data.success) {
       return { ok: false, sent: 0, message: data.error || '테스트 알림 발송에 실패했습니다.' };
     }
     if ((data.sent || 0) === 0) {
-      await showLocalTeacherNotification({
-        title: '🔔 1학년 5반 정보 · 알림 테스트',
-        body: '현재 기기 알림 표시가 정상적으로 작동하고 있습니다!',
-        tag: `local-test-${Date.now()}`,
-      });
       return {
-        ok: true,
-        sent: 1,
-        message: '현재 화면 알림으로 테스트했습니다. (백그라운드 푸시는 홈 화면 앱 설치 후 알림 재연동을 눌러주세요.)',
+        ok: false,
+        sent: 0,
+        message:
+          data.lastError ||
+          '서버에서 등록된 기기로 푸시를 보내지 못했습니다. "아이패드 알림 재연동"을 누른 뒤 다시 시도해 주세요.',
       };
     }
     return {
       ok: true,
       sent: data.sent || 0,
-      message: `등록된 선생님 기기 ${data.sent}대에 즉시 푸시 알림을 보냈습니다!`,
+      message:
+        delayMs > 0
+          ? `잠금화면 푸시 테스트가 등록된 기기 ${data.sent}대로 발송되었습니다!`
+          : `등록된 선생님 기기 ${data.sent}대에 즉시 잠금화면 푸시를 보냈습니다!`,
     };
   } catch {
     return { ok: false, sent: 0, message: '네트워크 오류로 테스트 알림을 보내지 못했습니다.' };

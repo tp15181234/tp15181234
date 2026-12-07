@@ -1052,18 +1052,24 @@ async function verifyTeacherBearerToken(req: Request): Promise<{ ok: boolean; em
   }
 }
 
+let lastPushDiagnostic = '';
+
 async function sendWebPushToTeacher(payload: {
   title: string;
   body: string;
   tag: string;
   url?: string;
   type?: string;
-}): Promise<{ sent: number; removed: number }> {
+}): Promise<{ sent: number; removed: number; lastError?: string }> {
   getOrCreateVapidKeys();
   const subs = getPushSubscriptions();
-  if (subs.length === 0) return { sent: 0, removed: 0 };
+  if (subs.length === 0) {
+    lastPushDiagnostic = '등록된 선생님 푸시 기기가 0대입니다.';
+    return { sent: 0, removed: 0, lastError: lastPushDiagnostic };
+  }
 
   let sent = 0;
+  let latestErr = '';
   const expiredEndpoints = new Set<string>();
   const jsonPayload = JSON.stringify({
     title: payload.title,
@@ -1098,7 +1104,9 @@ async function sendWebPushToTeacher(payload: {
         const statusCode = err?.statusCode;
         if (statusCode === 404 || statusCode === 410) {
           expiredEndpoints.add(item.endpoint);
+          latestErr = `만료된 기기 구독 제거됨 (${statusCode})`;
         } else {
+          latestErr = `푸시 전송 오류 (${statusCode || err?.message || 'unknown'})`;
           console.warn('Web push send error:', statusCode || err?.message);
         }
       }
@@ -1109,7 +1117,8 @@ async function sendWebPushToTeacher(payload: {
     savePushSubscriptions(subs.filter((s) => !expiredEndpoints.has(s.endpoint)));
   }
 
-  return { sent, removed: expiredEndpoints.size };
+  lastPushDiagnostic = sent > 0 ? '' : latestErr;
+  return { sent, removed: expiredEndpoints.size, lastError: latestErr || undefined };
 }
 
 // Warm up VAPID keys immediately on boot so the first push has zero keygen latency
@@ -1136,6 +1145,7 @@ app.get('/api/push/status', async (req: Request, res: Response) => {
     success: true,
     totalDevices: subs.length,
     registered,
+    lastError: lastPushDiagnostic || undefined,
   });
 });
 
@@ -1189,9 +1199,16 @@ app.post('/api/push/test', async (req: Request, res: Response) => {
   if (!authResult.ok) {
     return res.status(403).json({ success: false, error: authResult.error });
   }
+  const delayMs = Math.min(10000, Math.max(0, Number(req.body?.delayMs) || 0));
+  if (delayMs > 0) {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
   const result = await sendWebPushToTeacher({
-    title: '🔔 1학년 5반 정보 · 알림 테스트',
-    body: '아이패드 알림 창 연동이 정상적으로 작동하고 있습니다!',
+    title: '🔔 1학년 5반 정보 · 잠금화면 알림 테스트',
+    body:
+      delayMs > 0
+        ? '아이패드 잠금화면 푸시 알림이 정상적으로 도착했습니다!'
+        : '아이패드 알림 창 연동이 정상적으로 작동하고 있습니다!',
     tag: `test-${Date.now()}`,
     url: '/?openTeacher=1',
     type: 'test',

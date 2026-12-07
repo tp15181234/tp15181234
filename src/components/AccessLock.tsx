@@ -71,7 +71,7 @@ export const AccessLock: React.FC<AccessLockProps> = ({
     setIsSubmitting(true);
     const sessionId = makeSessionId();
 
-    // 3. Fire instant Web Push AND record entry alert + active session in parallel
+    // 3. Fire instant Web Push to teacher iPad immediately in parallel with Firestore writes
     notifyTeacherPush({
       type: 'entry',
       eventId: `${sessionId}-${Date.now()}`,

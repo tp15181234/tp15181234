@@ -93,6 +93,14 @@ export default function App() {
   const [alertCount, setAlertCount] = useState(0);
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
 
+  const [liveAlertBanner, setLiveAlertBanner] = useState<{
+    id: string;
+    title: string;
+    body: string;
+  } | null>(null);
+
+  const pushConnectedRef = useRef<boolean>(false);
+  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seenAlertIdsRef = useRef<Set<string>>(new Set());
   const seenSubIdsRef = useRef<Set<string>>(new Set());
   const seenReqTimesRef = useRef<Record<string, string>>({});
@@ -102,109 +110,34 @@ export default function App() {
     reqs: false,
   });
 
-  const [liveAlertBanner, setLiveAlertBanner] = useState<{
-    id: string;
-    title: string;
-    body: string;
-    tone: 'blue' | 'red' | 'amber' | 'emerald';
-  } | null>(null);
+  const triggerTeacherEventFeedback = (title: string, body: string, tag: string) => {
+    setLiveAlertBanner({ id: tag, title, body });
+    if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+    bannerTimerRef.current = setTimeout(() => {
+      setLiveAlertBanner(null);
+    }, 12000);
 
-  const pushConnectedRef = useRef<boolean>(false);
-  const lastHealTimeRef = useRef<number>(0);
-
-  const triggerTeacherBannerAndAlert = (opts: {
-    id: string;
-    title: string;
-    body: string;
-    tag: string;
-    tone: 'blue' | 'red' | 'amber' | 'emerald';
-  }) => {
-    setLiveAlertBanner({
-      id: opts.id,
-      title: opts.title,
-      body: opts.body,
-      tone: opts.tone,
-    });
     playTeacherAlertChime();
 
-    // If app is backgrounded or Web Push isn't registered on server, also fire local SW notification
-    if (typeof document === 'undefined' || document.visibilityState === 'hidden' || !pushConnectedRef.current) {
+    // If page is hidden OR Web Push isn't registered on this device, fire local SW notification as fallback
+    const isHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    if (isHidden || !pushConnectedRef.current) {
       showLocalTeacherNotification({
-        title: opts.title,
-        body: opts.body,
-        tag: opts.tag,
+        title,
+        body,
+        tag,
       });
     }
   };
 
-  useEffect(() => {
-    if (!liveAlertBanner) return;
-    const t = setTimeout(() => setLiveAlertBanner(null), 12000);
-    return () => clearTimeout(t);
-  }, [liveAlertBanner]);
-
-  const renderLiveAlertBanner = () =>
-    isTeacher && liveAlertBanner ? (
-      <div className="fixed top-3 right-3 left-3 sm:left-auto sm:w-96 z-70 animate-fade-in print:hidden">
-        <div
-          className={`rounded-2xl shadow-2xl border p-3.5 flex items-start gap-3 ${
-            liveAlertBanner.tone === 'red'
-              ? 'bg-red-950/95 border-red-600 text-white'
-              : liveAlertBanner.tone === 'amber'
-              ? 'bg-amber-950/95 border-amber-500 text-white'
-              : liveAlertBanner.tone === 'emerald'
-              ? 'bg-emerald-950/95 border-emerald-500 text-white'
-              : 'bg-slate-900/95 border-blue-500 text-white'
-          }`}
-        >
-          <BellRing className="w-5 h-5 text-amber-300 shrink-0 mt-0.5 animate-bounce" />
-          <div className="flex-1 min-w-0 text-xs">
-            <div className="font-bold truncate">{liveAlertBanner.title}</div>
-            <p className="text-slate-200 mt-0.5 leading-snug">{liveAlertBanner.body}</p>
-            <div className="mt-2 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsUnlocked(true);
-                  setIsTeacherModalOpen(true);
-                  setLiveAlertBanner(null);
-                }}
-                className="px-2.5 py-1 rounded-lg bg-white text-slate-900 font-bold text-[11px] hover:bg-slate-100"
-              >
-                선생님 확인 열기
-              </button>
-              <button
-                type="button"
-                onClick={() => setLiveAlertBanner(null)}
-                className="px-2 py-1 rounded-lg bg-white/10 text-slate-200 text-[11px] hover:bg-white/20"
-              >
-                닫기
-              </button>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setLiveAlertBanner(null)}
-            className="p-1 text-slate-400 hover:text-white rounded-lg"
-            aria-label="알림 닫기"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-    ) : null;
-
-  // Keep Web Push subscription synced on boot, wake/visibility, focus, and heartbeat + handle notification click
+  // Auto-sync & heal Web Push subscription (on boot, visibility resume, focus, and every 45s) + handle notification click
   useEffect(() => {
     if (!isTeacher || !isAuthReady) {
       pushConnectedRef.current = false;
       return;
     }
 
-    const runHeal = (force = false) => {
-      const now = Date.now();
-      if (!force && now - lastHealTimeRef.current < 15000) return;
-      lastHealTimeRef.current = now;
+    const runHeal = () => {
       checkAndHealTeacherPush()
         .then((res) => {
           pushConnectedRef.current = res.registered;
@@ -212,22 +145,15 @@ export default function App() {
         .catch(() => {});
     };
 
-    runHeal(true);
-
-    const handleVisibility = () => {
+    runHeal();
+    const healInterval = setInterval(runHeal, 45000);
+    const handleVisibilityHeal = () => {
       if (document.visibilityState === 'visible') {
-        runHeal(false);
+        runHeal();
       }
     };
-    const handleFocus = () => runHeal(false);
-    const healInterval = setInterval(() => {
-      if (document.visibilityState !== 'hidden') {
-        runHeal(false);
-      }
-    }, 45000);
-
-    document.addEventListener('visibilitychange', handleVisibility);
-    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityHeal);
+    window.addEventListener('focus', runHeal);
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('openTeacher') === '1') {
@@ -248,8 +174,9 @@ export default function App() {
     }
     return () => {
       clearInterval(healInterval);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityHeal);
+      window.removeEventListener('focus', runHeal);
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
       }
@@ -281,13 +208,11 @@ export default function App() {
         list.forEach((s) => {
           if (!seenSubIdsRef.current.has(s.id)) {
             seenSubIdsRef.current.add(s.id);
-            triggerTeacherBannerAndAlert({
-              id: s.id,
-              title: `📝 모의고사 제출 (${s.score}점)`,
-              body: `${s.grade || '1'}학년 ${s.classNum || '5'}반 ${s.studentNumber}번 ${s.studentName} 학생이 답안을 제출했습니다.`,
-              tag: `sub-${s.id}`,
-              tone: s.isUnauthorizedClass ? 'red' : 'blue',
-            });
+            triggerTeacherEventFeedback(
+              `📝 모의고사 제출 (${s.score}점)`,
+              `${s.grade || '1'}학년 ${s.classNum || '5'}반 ${s.studentNumber}번 ${s.studentName} 학생이 답안을 제출했습니다.`,
+              `sub-${s.id}`
+            );
           }
         });
       },
@@ -309,19 +234,17 @@ export default function App() {
             seenAlertIdsRef.current.add(a.id);
             const isOur = isAuthorized1Class5(a.grade, a.classNum, a.studentName);
             const studentLabel = `${a.grade}학년 ${a.classNum}반 ${a.studentNumber ? `${a.studentNumber}번 ` : ''}${a.studentName}`;
-            triggerTeacherBannerAndAlert({
-              id: a.id,
-              title: isOur
+            triggerTeacherEventFeedback(
+              isOur
                 ? '✅ 우리반 학생 앱 입장'
                 : a.eventType === 'SUBMISSION'
                 ? '🚨 타반 답안 제출'
                 : '🚨 타반 학생 접속 감지',
-              body: isOur
+              isOur
                 ? `${studentLabel} 학생이 보안 잠금을 통과해 입장했습니다.`
                 : `미등록/타반(${studentLabel}) 학생이 감지되었습니다.`,
-              tag: `alert-${a.id}`,
-              tone: isOur ? 'emerald' : 'red',
-            });
+              `alert-${a.id}`
+            );
           }
         });
       },
@@ -356,13 +279,11 @@ export default function App() {
                 : r.downloadStatus === 'pending'
                 ? 'PDF 다운로드'
                 : '미리보기·인쇄';
-            triggerTeacherBannerAndAlert({
-              id: `${r.id}-${r.requestedAt}`,
-              title: '📄 벼락치기 노트 수락 요청',
-              body: `${r.grade}학년 ${r.classNum}반 ${r.studentName} 학생이 ${actionLabel} 승인을 요청했습니다.`,
-              tag: `req-${r.id}-${Date.now()}`,
-              tone: 'amber',
-            });
+            triggerTeacherEventFeedback(
+              '📄 벼락치기 노트 수락 요청',
+              `${r.grade}학년 ${r.classNum}반 ${r.studentName} 학생이 ${actionLabel} 승인을 요청했습니다.`,
+              `req-${r.id}`
+            );
           } else {
             seenReqTimesRef.current[r.id] = r.requestedAt || '';
           }
@@ -461,10 +382,53 @@ export default function App() {
     setIsUnlocked(false);
   };
 
+  const renderLiveAlertBanner = () => {
+    if (!isTeacher || !liveAlertBanner) return null;
+    return (
+      <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[70] w-[calc(100%-1.5rem)] max-w-md bg-slate-900 text-white border border-blue-400/60 rounded-2xl shadow-2xl p-3.5 flex items-start gap-3 print:hidden">
+        <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+          <BellRing className="w-4 h-4 animate-bounce" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-xs font-extrabold text-white">{liveAlertBanner.title}</div>
+          <p className="text-[11px] text-slate-200 mt-0.5 leading-snug">{liveAlertBanner.body}</p>
+          <div className="mt-2 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setLiveAlertBanner(null);
+                setStudentInfo({
+                  grade: '1',
+                  classNum: '5',
+                  studentNumber: '0',
+                  studentName: TEACHER_NAME,
+                });
+                setIsUnlocked(true);
+                setIsTeacherModalOpen(true);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold transition-colors"
+            >
+              선생님 확인 열기
+            </button>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setLiveAlertBanner(null)}
+          className="p-1 text-slate-400 hover:text-white rounded-lg shrink-0"
+          aria-label="알림 닫기"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  };
+
   // If locked, render the 1518123456 security PIN gatekeeper screen
   if (!isUnlocked) {
     return (
       <>
+        {renderLiveAlertBanner()}
         <AccessLock
           kickedNotice={kickedNotice}
           onClearKickedNotice={() => setKickedNotice(null)}
@@ -489,7 +453,6 @@ export default function App() {
           }}
         />
         <OfflineIndicator />
-        {renderLiveAlertBanner()}
       </>
     );
   }
