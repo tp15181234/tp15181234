@@ -71,7 +71,16 @@ export const AccessLock: React.FC<AccessLockProps> = ({
     setIsSubmitting(true);
     const sessionId = makeSessionId();
 
-    // 3. Record entry alert AND create real-time active session in Cloud Firestore
+    // 3. Fire instant Web Push AND record entry alert + active session in parallel
+    notifyTeacherPush({
+      type: 'entry',
+      eventId: `${sessionId}-${Date.now()}`,
+      grade: trimmedGrade,
+      classNum: trimmedClass,
+      studentNumber: trimmedNum,
+      studentName: trimmedName,
+    });
+
     try {
       await Promise.allSettled([
         saveGatekeeperAccessToFirestore({
@@ -90,14 +99,6 @@ export const AccessLock: React.FC<AccessLockProps> = ({
           currentTab: 'exam',
         }),
       ]);
-      notifyTeacherPush({
-        type: 'entry',
-        eventId: sessionId,
-        grade: trimmedGrade,
-        classNum: trimmedClass,
-        studentNumber: trimmedNum,
-        studentName: trimmedName,
-      });
     } catch {
       // Best-effort network sync
     } finally {

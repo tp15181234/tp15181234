@@ -84,17 +84,21 @@ self.addEventListener('push', (event) => {
     }
   }
 
+  const uniqueTag = payload.tag || `teacher-${payload.type || 'alert'}-${Date.now()}`;
+  const notifOptions: NotificationOptions & { renotify?: boolean } = {
+    body: payload.body || '',
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
+    tag: uniqueTag,
+    renotify: true,
+    data: {
+      url: payload.url || '/?openTeacher=1',
+      type: payload.type || 'alert',
+    },
+  };
+
   event.waitUntil(
-    self.registration.showNotification(payload.title || '1학년 5반 정보 알림', {
-      body: payload.body || '',
-      icon: '/pwa-192x192.png',
-      badge: '/pwa-192x192.png',
-      tag: payload.tag || `teacher-alert-${Date.now()}`,
-      data: {
-        url: payload.url || '/?openTeacher=1',
-        type: payload.type || 'alert',
-      },
-    })
+    self.registration.showNotification(payload.title || '1학년 5반 정보 알림', notifOptions)
   );
 });
 

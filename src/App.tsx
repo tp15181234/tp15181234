@@ -26,11 +26,12 @@ import {
 import { INITIAL_QUESTIONS } from './data/questionBank';
 import { isAuthorized1Class5, TEACHER_NAME } from './data/classRoster';
 import {
-  syncTeacherPushSubscription,
+  checkAndHealTeacherPush,
   showLocalTeacherNotification,
+  playTeacherAlertChime,
 } from './utils/teacherNotifications';
 import { TopicType } from './types/quiz';
-import { BookOpen, Layers, Lock, Cpu, Network, Brain, Grid } from 'lucide-react';
+import { BookOpen, Layers, Lock, Cpu, Network, Brain, Grid, BellRing, X } from 'lucide-react';
 
 export default function App() {
   // Password gatekeeper lock state (Code: 1518123456) - Always locked on launch/refresh
@@ -101,10 +102,132 @@ export default function App() {
     reqs: false,
   });
 
-  // Sync Web Push subscription silently & handle notification click -> open TeacherDashboard
+  const [liveAlertBanner, setLiveAlertBanner] = useState<{
+    id: string;
+    title: string;
+    body: string;
+    tone: 'blue' | 'red' | 'amber' | 'emerald';
+  } | null>(null);
+
+  const pushConnectedRef = useRef<boolean>(false);
+  const lastHealTimeRef = useRef<number>(0);
+
+  const triggerTeacherBannerAndAlert = (opts: {
+    id: string;
+    title: string;
+    body: string;
+    tag: string;
+    tone: 'blue' | 'red' | 'amber' | 'emerald';
+  }) => {
+    setLiveAlertBanner({
+      id: opts.id,
+      title: opts.title,
+      body: opts.body,
+      tone: opts.tone,
+    });
+    playTeacherAlertChime();
+
+    // If app is backgrounded or Web Push isn't registered on server, also fire local SW notification
+    if (typeof document === 'undefined' || document.visibilityState === 'hidden' || !pushConnectedRef.current) {
+      showLocalTeacherNotification({
+        title: opts.title,
+        body: opts.body,
+        tag: opts.tag,
+      });
+    }
+  };
+
   useEffect(() => {
-    if (!isTeacher || !isAuthReady) return;
-    syncTeacherPushSubscription().catch(() => {});
+    if (!liveAlertBanner) return;
+    const t = setTimeout(() => setLiveAlertBanner(null), 12000);
+    return () => clearTimeout(t);
+  }, [liveAlertBanner]);
+
+  const renderLiveAlertBanner = () =>
+    isTeacher && liveAlertBanner ? (
+      <div className="fixed top-3 right-3 left-3 sm:left-auto sm:w-96 z-70 animate-fade-in print:hidden">
+        <div
+          className={`rounded-2xl shadow-2xl border p-3.5 flex items-start gap-3 ${
+            liveAlertBanner.tone === 'red'
+              ? 'bg-red-950/95 border-red-600 text-white'
+              : liveAlertBanner.tone === 'amber'
+              ? 'bg-amber-950/95 border-amber-500 text-white'
+              : liveAlertBanner.tone === 'emerald'
+              ? 'bg-emerald-950/95 border-emerald-500 text-white'
+              : 'bg-slate-900/95 border-blue-500 text-white'
+          }`}
+        >
+          <BellRing className="w-5 h-5 text-amber-300 shrink-0 mt-0.5 animate-bounce" />
+          <div className="flex-1 min-w-0 text-xs">
+            <div className="font-bold truncate">{liveAlertBanner.title}</div>
+            <p className="text-slate-200 mt-0.5 leading-snug">{liveAlertBanner.body}</p>
+            <div className="mt-2 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsUnlocked(true);
+                  setIsTeacherModalOpen(true);
+                  setLiveAlertBanner(null);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-white text-slate-900 font-bold text-[11px] hover:bg-slate-100"
+              >
+                선생님 확인 열기
+              </button>
+              <button
+                type="button"
+                onClick={() => setLiveAlertBanner(null)}
+                className="px-2 py-1 rounded-lg bg-white/10 text-slate-200 text-[11px] hover:bg-white/20"
+              >
+                닫기
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLiveAlertBanner(null)}
+            className="p-1 text-slate-400 hover:text-white rounded-lg"
+            aria-label="알림 닫기"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    ) : null;
+
+  // Keep Web Push subscription synced on boot, wake/visibility, focus, and heartbeat + handle notification click
+  useEffect(() => {
+    if (!isTeacher || !isAuthReady) {
+      pushConnectedRef.current = false;
+      return;
+    }
+
+    const runHeal = (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastHealTimeRef.current < 15000) return;
+      lastHealTimeRef.current = now;
+      checkAndHealTeacherPush()
+        .then((res) => {
+          pushConnectedRef.current = res.registered;
+        })
+        .catch(() => {});
+    };
+
+    runHeal(true);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runHeal(false);
+      }
+    };
+    const handleFocus = () => runHeal(false);
+    const healInterval = setInterval(() => {
+      if (document.visibilityState !== 'hidden') {
+        runHeal(false);
+      }
+    }, 45000);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('openTeacher') === '1') {
@@ -124,6 +247,9 @@ export default function App() {
       navigator.serviceWorker.addEventListener('message', handleSwMessage);
     }
     return () => {
+      clearInterval(healInterval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
       }
@@ -155,10 +281,12 @@ export default function App() {
         list.forEach((s) => {
           if (!seenSubIdsRef.current.has(s.id)) {
             seenSubIdsRef.current.add(s.id);
-            showLocalTeacherNotification({
+            triggerTeacherBannerAndAlert({
+              id: s.id,
               title: `📝 모의고사 제출 (${s.score}점)`,
               body: `${s.grade || '1'}학년 ${s.classNum || '5'}반 ${s.studentNumber}번 ${s.studentName} 학생이 답안을 제출했습니다.`,
               tag: `sub-${s.id}`,
+              tone: s.isUnauthorizedClass ? 'red' : 'blue',
             });
           }
         });
@@ -181,7 +309,8 @@ export default function App() {
             seenAlertIdsRef.current.add(a.id);
             const isOur = isAuthorized1Class5(a.grade, a.classNum, a.studentName);
             const studentLabel = `${a.grade}학년 ${a.classNum}반 ${a.studentNumber ? `${a.studentNumber}번 ` : ''}${a.studentName}`;
-            showLocalTeacherNotification({
+            triggerTeacherBannerAndAlert({
+              id: a.id,
               title: isOur
                 ? '✅ 우리반 학생 앱 입장'
                 : a.eventType === 'SUBMISSION'
@@ -191,6 +320,7 @@ export default function App() {
                 ? `${studentLabel} 학생이 보안 잠금을 통과해 입장했습니다.`
                 : `미등록/타반(${studentLabel}) 학생이 감지되었습니다.`,
               tag: `alert-${a.id}`,
+              tone: isOur ? 'emerald' : 'red',
             });
           }
         });
@@ -226,10 +356,12 @@ export default function App() {
                 : r.downloadStatus === 'pending'
                 ? 'PDF 다운로드'
                 : '미리보기·인쇄';
-            showLocalTeacherNotification({
+            triggerTeacherBannerAndAlert({
+              id: `${r.id}-${r.requestedAt}`,
               title: '📄 벼락치기 노트 수락 요청',
               body: `${r.grade}학년 ${r.classNum}반 ${r.studentName} 학생이 ${actionLabel} 승인을 요청했습니다.`,
-              tag: `req-${r.id}`,
+              tag: `req-${r.id}-${Date.now()}`,
+              tone: 'amber',
             });
           } else {
             seenReqTimesRef.current[r.id] = r.requestedAt || '';
@@ -357,6 +489,7 @@ export default function App() {
           }}
         />
         <OfflineIndicator />
+        {renderLiveAlertBanner()}
       </>
     );
   }
@@ -593,6 +726,7 @@ export default function App() {
       />
 
       <OfflineIndicator />
+      {renderLiveAlertBanner()}
     </div>
   );
 }

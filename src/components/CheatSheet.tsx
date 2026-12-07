@@ -1285,17 +1285,17 @@ export const CheatSheet: React.FC<CheatSheetProps> = ({
     setWaitModalAction(type);
 
     try {
-      const record = await requestCheatSheetPermissionInFirestore({
-        sessionId,
+      notifyTeacherPush({
+        type: 'cheatsheet',
+        eventId: `req-${sessionId}-${Date.now()}`,
         grade: studentInfo?.grade || '1',
         classNum: studentInfo?.classNum || '5',
         studentNumber: studentInfo?.studentNumber || '0',
         studentName: studentInfo?.studentName || '학생',
         requestType: type,
       });
-      notifyTeacherPush({
-        type: 'cheatsheet',
-        eventId: record.id,
+      const record = await requestCheatSheetPermissionInFirestore({
+        sessionId,
         grade: studentInfo?.grade || '1',
         classNum: studentInfo?.classNum || '5',
         studentNumber: studentInfo?.studentNumber || '0',

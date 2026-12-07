@@ -1076,15 +1076,23 @@ async function sendWebPushToTeacher(payload: {
   await Promise.allSettled(
     subs.map(async (item) => {
       try {
-        await webpush.sendNotification(
-          {
-            endpoint: item.endpoint,
-            keys: item.keys,
-            expirationTime: item.expirationTime ?? null,
-          },
-          jsonPayload,
-          { TTL: 300 }
-        );
+        await Promise.race([
+          webpush.sendNotification(
+            {
+              endpoint: item.endpoint,
+              keys: item.keys,
+              expirationTime: item.expirationTime ?? null,
+            },
+            jsonPayload,
+            {
+              TTL: 120,
+              urgency: 'high',
+            }
+          ),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('WebPush timeout')), 6000)
+          ),
+        ]);
         sent += 1;
       } catch (err: any) {
         const statusCode = err?.statusCode;
@@ -1104,9 +1112,31 @@ async function sendWebPushToTeacher(payload: {
   return { sent, removed: expiredEndpoints.size };
 }
 
+// Warm up VAPID keys immediately on boot so the first push has zero keygen latency
+try {
+  getOrCreateVapidKeys();
+} catch {
+  // Ignore boot warmup note
+}
+
 app.get('/api/push/vapid-public-key', (_req: Request, res: Response) => {
   const { publicKey } = getOrCreateVapidKeys();
   return res.json({ success: true, publicKey });
+});
+
+app.get('/api/push/status', async (req: Request, res: Response) => {
+  const authResult = await verifyTeacherBearerToken(req);
+  if (!authResult.ok) {
+    return res.status(403).json({ success: false, error: authResult.error });
+  }
+  const endpoint = String(req.query.endpoint || '').trim();
+  const subs = getPushSubscriptions();
+  const registered = Boolean(endpoint && subs.some((s) => s.endpoint === endpoint));
+  return res.json({
+    success: true,
+    totalDevices: subs.length,
+    registered,
+  });
 });
 
 app.post('/api/push/subscribe', async (req: Request, res: Response) => {

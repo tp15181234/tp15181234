@@ -182,6 +182,16 @@ export const QuizView: React.FC<QuizViewProps> = ({
         }
       });
 
+      notifyTeacherPush({
+        type: 'submission',
+        eventId: `sub-${Date.now()}`,
+        grade: targetGrade,
+        classNum: targetClass,
+        studentNumber: targetNumber,
+        studentName: targetName,
+        score: scorePercent,
+      });
+
       await saveSubmissionToFirestore({
         grade: targetGrade,
         classNum: targetClass,
@@ -193,15 +203,6 @@ export const QuizView: React.FC<QuizViewProps> = ({
         timeSpentSeconds: timeSpent,
         userAnswers,
         topicScores,
-      });
-
-      notifyTeacherPush({
-        type: 'submission',
-        grade: targetGrade,
-        classNum: targetClass,
-        studentNumber: targetNumber,
-        studentName: targetName,
-        score: scorePercent,
       });
 
       setSubmittedToTeacher(true);

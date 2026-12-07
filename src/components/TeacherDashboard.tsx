@@ -30,6 +30,7 @@ import {
   getNotificationSupport,
   subscribeTeacherWebPush,
   sendTestPushNotification,
+  checkAndHealTeacherPush,
   TeacherNotificationPermission,
 } from '../utils/teacherNotifications';
 import { isAuthorized1Class5 } from '../data/classRoster';
@@ -120,6 +121,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   );
   const [isPushEnabling, setIsPushEnabling] = useState(false);
   const [isTestingPush, setIsTestingPush] = useState(false);
+  const [pushDeviceCount, setPushDeviceCount] = useState<number>(0);
+  const [isPushConnected, setIsPushConnected] = useState<boolean>(false);
 
   // In-app interactive delete confirmation modal state (replaces window.confirm)
   const [itemToDelete, setItemToDelete] = useState<{
@@ -218,6 +221,14 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   };
 
   const isAuthorizedTeacher = currentUserEmail.trim().toLowerCase() === TEACHER_EMAIL.toLowerCase();
+
+  useEffect(() => {
+    if (!isAuthorizedTeacher) return;
+    checkAndHealTeacherPush().then((status) => {
+      setIsPushConnected(status.registered);
+      setPushDeviceCount(status.totalDevices);
+    }).catch(() => {});
+  }, [isAuthorizedTeacher]);
 
   const fetchSubmissionsAndAlerts = async () => {
     if (!isAuthorizedTeacher) return;
@@ -685,7 +696,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     }`}
                   >
                     {notifPermission === 'granted'
-                      ? '알림 허용됨'
+                      ? isPushConnected
+                        ? `푸시 연결됨 (${pushDeviceCount}대)`
+                        : '알림 허용됨 · 푸시 재연결 필요'
                       : notifPermission === 'denied'
                       ? '알림 차단됨'
                       : notifPermission === 'unsupported'
@@ -694,7 +707,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  아이패드 Safari에서 <strong>공유(□↑) → 홈 화면에 추가</strong>로 앱을 설치한 뒤 아래 <strong>아이패드 알림 켜기</strong>를 누르면, 앱을 보고 있지 않아도 학생 입장·제출·요청 시 알림 창에 뜹니다.
+                  아이패드 Safari에서 <strong>공유(□↑) → 홈 화면에 추가</strong>로 앱을 설치한 뒤 아래 <strong>아이패드 알림 켜기</strong>를 누르면, 앱을 보고 있지 않아도 학생 입장·제출·요청 시 알림 창에 즉시 뜹니다.
                 </p>
               </div>
             </div>
@@ -709,6 +722,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   try {
                     const res = await subscribeTeacherWebPush();
                     setNotifPermission(res.permission);
+                    setIsPushConnected(res.pushActive);
+                    setPushDeviceCount(res.totalDevices);
                     showToast(res.message);
                   } finally {
                     setIsPushEnabling(false);
@@ -723,7 +738,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 )}
                 <span>
                   {isPushEnabling
-                    ? '설정 중...'
+                    ? '연결 중...'
                     : notifPermission === 'granted'
                     ? '아이패드 알림 재연동'
                     : '아이패드 알림 켜기'}
@@ -738,6 +753,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     setIsTestingPush(true);
                     try {
                       const res = await sendTestPushNotification();
+                      const status = await checkAndHealTeacherPush();
+                      setIsPushConnected(status.registered);
+                      setPushDeviceCount(status.totalDevices);
                       showToast(res.message);
                     } finally {
                       setIsTestingPush(false);
