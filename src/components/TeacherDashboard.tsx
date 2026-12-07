@@ -671,7 +671,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
-          {/* iPad PWA Install & Push Notification Controls */}
+          {/* iPad PWA Install & Notification Controls */}
           <div className="p-3.5 sm:p-4 rounded-xl border border-indigo-200 bg-indigo-50/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
@@ -680,7 +680,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs sm:text-sm font-bold text-slate-900">
-                    아이패드 앱 설치 & 잠금화면 실시간 알림 연동
+                    아이패드 앱 설치 & 실시간 알림 연동
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -692,7 +692,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     {isStandalone
                       ? '홈 화면 앱 실행 중'
                       : isIOS
-                      ? 'Safari 실행 중 (홈 화면 추가 필요)'
+                      ? 'Safari 실행 중 (홈 화면 추가 권장)'
                       : '웹 브라우저 실행 중'}
                   </span>
                   <span
@@ -702,27 +702,27 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                         : isPushConnected
                         ? 'bg-blue-100 text-blue-800 border border-blue-200'
                         : notifPermission === 'granted'
-                        ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                         : 'bg-amber-100 text-amber-800 border border-amber-200'
                     }`}
                   >
                     {notifPermission === 'denied'
                       ? '알림 차단됨'
                       : notifPermission === 'unsupported' || (!isStandalone && isIOS)
-                      ? '홈 화면 추가 필요'
+                      ? '홈 화면 추가 시 알림 가능'
                       : isPushConnected
-                      ? `잠금화면 푸시 연결됨 (${pushDeviceCount}대)`
+                      ? `잠금화면·실시간 알림 켜짐 (${pushDeviceCount}대)`
                       : notifPermission === 'granted'
-                      ? '푸시 연결 필요'
-                      : '알림 미설정'}
+                      ? '실시간 알림 켜짐'
+                      : '알림 꺼짐'}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  아이패드 잠금화면 알림은 Safari 탭이 아니라 <strong>공유(□↑) → 홈 화면에 추가</strong>로 설치한 앱 아이콘으로 연 뒤 <strong>아이패드 알림 켜기</strong>를 눌러 <strong>[잠금화면 푸시 연결됨]</strong> 상태가 되어야 화면이 잠겨 있어도 즉시 뜹니다.
+                  별도 키 설정 없이 <strong>아이패드 알림 켜기</strong>만 누르면 학생 입장·제출·요청 시 바로 알림이 뜹니다. 아이패드는 <strong>공유(□↑) → 홈 화면에 추가</strong>로 앱을 설치한 뒤 켜면 화면이 잠겨 있어도 알림을 받을 수 있습니다.
                 </p>
-                {pushDiagnosticError && !isPushConnected && (
-                  <p className="text-[11px] font-semibold text-amber-800 bg-amber-100/80 border border-amber-300 rounded-md px-2.5 py-1">
-                    확인: {pushDiagnosticError}
+                {pushDiagnosticError && notifPermission === 'granted' && !isPushConnected && !isStandalone && isIOS && (
+                  <p className="text-[11px] font-medium text-indigo-800 bg-indigo-100/70 border border-indigo-200 rounded-md px-2.5 py-1">
+                    안내: 현재 Safari 브라우저에서 열려 있습니다. 홈 화면에 추가한 앱 아이콘에서 열면 잠금화면 알림까지 자동 연결됩니다.
                   </p>
                 )}
               </div>
@@ -748,16 +748,16 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors min-h-[34px] disabled:opacity-50"
               >
-                {isPushConnected ? (
+                {notifPermission === 'granted' ? (
                   <BellRing className="w-3.5 h-3.5" />
                 ) : (
                   <Bell className="w-3.5 h-3.5" />
                 )}
                 <span>
                   {isPushEnabling
-                    ? '연동 중...'
-                    : isPushConnected
-                    ? '잠금화면 푸시 재연동'
+                    ? '설정 중...'
+                    : notifPermission === 'granted'
+                    ? '아이패드 알림 다시 연결'
                     : '아이패드 알림 켜기'}
                 </span>
               </button>
@@ -787,7 +787,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     disabled={isTestingPush !== 'none'}
                     onClick={async () => {
                       setIsTestingPush('delayed');
-                      showToast('5초 안에 아이패드 전원 버튼을 눌러 화면을 잠그세요! 잠금화면 알림을 보냅니다.');
+                      showToast('5초 뒤에 테스트 알림을 보냅니다. 화면을 잠그거나 다른 앱으로 전환해 보세요!');
                       try {
                         const res = await sendTestPushNotification(5000);
                         await refreshPushStatus();

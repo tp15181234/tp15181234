@@ -1129,11 +1129,13 @@ try {
 }
 
 app.get('/api/push/vapid-public-key', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const { publicKey } = getOrCreateVapidKeys();
   return res.json({ success: true, publicKey });
 });
 
 app.get('/api/push/status', async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const authResult = await verifyTeacherBearerToken(req);
   if (!authResult.ok) {
     return res.status(403).json({ success: false, error: authResult.error });
@@ -1283,7 +1285,7 @@ async function startServer() {
     const vitePkg = 'vite';
     const { createServer: createViteServer } = await import(vitePkg);
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);

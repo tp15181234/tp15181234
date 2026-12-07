@@ -21,6 +21,7 @@ interface AccessLockProps {
   onClearKickedNotice?: () => void;
   teacherUserEmail?: string | null;
   onTeacherQuickEnter?: () => void;
+  onTeacherLoginClick?: () => void;
 }
 
 export const AccessLock: React.FC<AccessLockProps> = ({
@@ -29,6 +30,7 @@ export const AccessLock: React.FC<AccessLockProps> = ({
   onClearKickedNotice,
   teacherUserEmail,
   onTeacherQuickEnter,
+  onTeacherLoginClick,
 }) => {
   // Student identification inputs (Required before gatekeeper unlock)
   const [grade, setGrade] = useState('1');
@@ -70,11 +72,12 @@ export const AccessLock: React.FC<AccessLockProps> = ({
 
     setIsSubmitting(true);
     const sessionId = makeSessionId();
+    const alertId = `alert-${sessionId.replace(/^sess-/, '')}`.slice(0, 80);
 
-    // 3. Fire instant Web Push to teacher iPad immediately in parallel with Firestore writes
+    // 3. Fire instant push to teacher iPad immediately in parallel with Firestore writes
     notifyTeacherPush({
       type: 'entry',
-      eventId: `${sessionId}-${Date.now()}`,
+      eventId: `alert-${alertId}`,
       grade: trimmedGrade,
       classNum: trimmedClass,
       studentNumber: trimmedNum,
@@ -84,6 +87,7 @@ export const AccessLock: React.FC<AccessLockProps> = ({
     try {
       await Promise.allSettled([
         saveGatekeeperAccessToFirestore({
+          id: alertId,
           grade: trimmedGrade,
           classNum: trimmedClass,
           studentNumber: trimmedNum,
@@ -124,8 +128,8 @@ export const AccessLock: React.FC<AccessLockProps> = ({
           isShaking ? 'animate-bounce' : ''
         }`}
       >
-        {/* Authenticated Teacher Quick Entry (only visible on teacher's signed-in device) */}
-        {teacherUserEmail && onTeacherQuickEnter && (
+        {/* Authenticated Teacher Quick Entry or Teacher Google Sign-In (for iPad Home Screen app) */}
+        {teacherUserEmail && onTeacherQuickEnter ? (
           <div className="mb-4 p-3.5 bg-blue-950/70 border border-blue-600/60 rounded-xl text-blue-100 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-start gap-2">
               <UserCheck className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
@@ -142,7 +146,18 @@ export const AccessLock: React.FC<AccessLockProps> = ({
               바로 선생님 확인 열기
             </button>
           </div>
-        )}
+        ) : onTeacherLoginClick ? (
+          <div className="mb-4 flex items-center justify-end">
+            <button
+              type="button"
+              onClick={onTeacherLoginClick}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-semibold transition-colors"
+            >
+              <UserCheck className="w-3.5 h-3.5 text-blue-400" />
+              <span>선생님 확인 · 알림 연동 로그인</span>
+            </button>
+          </div>
+        ) : null}
 
         {/* Kicked / Remote Forced Lockout Banner */}
         {kickedNotice && (

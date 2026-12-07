@@ -138,6 +138,7 @@ export interface AlertRecord {
 }
 
 export async function saveGatekeeperAccessToFirestore(payload: {
+  id?: string;
   grade: string;
   classNum: string;
   studentNumber: string;
@@ -157,7 +158,10 @@ export async function saveGatekeeperAccessToFirestore(payload: {
     return null;
   }
 
-  const id = makeSafeId('alert');
+  const sanitizedCustomId = payload.id
+    ? payload.id.replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 80)
+    : '';
+  const id = sanitizedCustomId.length >= 4 ? sanitizedCustomId : makeSafeId('alert');
   const nowIso = new Date().toISOString();
   const numericScore =
     payload.score !== undefined && payload.score !== null

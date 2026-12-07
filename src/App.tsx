@@ -119,15 +119,12 @@ export default function App() {
 
     playTeacherAlertChime();
 
-    // If page is hidden OR Web Push isn't registered on this device, fire local SW notification as fallback
-    const isHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-    if (isHidden || !pushConnectedRef.current) {
-      showLocalTeacherNotification({
-        title,
-        body,
-        tag,
-      });
-    }
+    // Always fire local SW/browser notification (zero push-key required); shared tag prevents duplicates with Web Push
+    showLocalTeacherNotification({
+      title,
+      body,
+      tag,
+    });
   };
 
   // Auto-sync & heal Web Push subscription (on boot, visibility resume, focus, and every 45s) + handle notification click
@@ -433,6 +430,7 @@ export default function App() {
           kickedNotice={kickedNotice}
           onClearKickedNotice={() => setKickedNotice(null)}
           teacherUserEmail={isTeacher ? currentUser?.email || TEACHER_EMAIL : null}
+          onTeacherLoginClick={() => setIsAuthModalOpen(true)}
           onTeacherQuickEnter={() => {
             setStudentInfo({
               grade: '1',
@@ -451,6 +449,13 @@ export default function App() {
             setKickedNotice(null);
             setIsUnlocked(true);
           }}
+        />
+        <GoogleAuthModal
+          isOpen={isAuthModalOpen}
+          onClose={() => setIsAuthModalOpen(false)}
+          currentUser={currentUser}
+          onLogin={handleLogin}
+          onLogout={handleLogout}
         />
         <OfflineIndicator />
       </>
