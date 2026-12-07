@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI, Type } from '@google/genai';
+import * as webpush from 'web-push';
 
 dotenv.config();
 
@@ -921,6 +922,309 @@ app.delete('/api/submissions/:id', (req: Request, res: Response) => {
     return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// --- Web Push (VAPID) Notification Support for Teacher Devices (iPad / Desktop) ---
+
+const VAPID_FILE = path.resolve(DATA_DIR, 'vapid_keys.json');
+const PUSH_SUBS_FILE = path.resolve(DATA_DIR, 'push_subscriptions.json');
+
+interface StoredPushSub {
+  id: string;
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  expirationTime?: number | null;
+  deviceLabel?: string;
+  userEmail: string;
+  updatedAt: string;
+}
+
+let cachedVapidKeys: { publicKey: string; privateKey: string } | null = null;
+let memoryPushSubs: StoredPushSub[] = [];
+
+function getOrCreateVapidKeys(): { publicKey: string; privateKey: string } {
+  if (cachedVapidKeys) return cachedVapidKeys;
+
+  const envPub = process.env.VAPID_PUBLIC_KEY?.trim();
+  const envPriv = process.env.VAPID_PRIVATE_KEY?.trim();
+  if (envPub && envPriv) {
+    cachedVapidKeys = { publicKey: envPub, privateKey: envPriv };
+    webpush.setVapidDetails(`mailto:${TEACHER_EMAIL}`, envPub, envPriv);
+    return cachedVapidKeys;
+  }
+
+  try {
+    ensureDataFile();
+    if (fs.existsSync(VAPID_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(VAPID_FILE, 'utf-8'));
+      if (parsed?.publicKey && parsed?.privateKey) {
+        cachedVapidKeys = { publicKey: parsed.publicKey, privateKey: parsed.privateKey };
+        webpush.setVapidDetails(`mailto:${TEACHER_EMAIL}`, parsed.publicKey, parsed.privateKey);
+        return cachedVapidKeys;
+      }
+    }
+  } catch {
+    // Generate fresh keys below
+  }
+
+  const generated = webpush.generateVAPIDKeys();
+  cachedVapidKeys = generated;
+  try {
+    ensureDataFile();
+    fs.writeFileSync(VAPID_FILE, JSON.stringify(generated, null, 2), 'utf-8');
+  } catch (err) {
+    console.warn('Could not persist VAPID keys to disk:', err);
+  }
+  webpush.setVapidDetails(`mailto:${TEACHER_EMAIL}`, generated.publicKey, generated.privateKey);
+  return generated;
+}
+
+function getPushSubscriptions(): StoredPushSub[] {
+  try {
+    ensureDataFile();
+    if (fs.existsSync(PUSH_SUBS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(PUSH_SUBS_FILE, 'utf-8'));
+      if (Array.isArray(parsed)) {
+        memoryPushSubs = parsed;
+      }
+    }
+  } catch {
+    // Fall back to memory
+  }
+  return memoryPushSubs;
+}
+
+function savePushSubscriptions(list: StoredPushSub[]) {
+  memoryPushSubs = list;
+  try {
+    ensureDataFile();
+    fs.writeFileSync(PUSH_SUBS_FILE, JSON.stringify(list, null, 2), 'utf-8');
+  } catch (err) {
+    console.warn('Could not persist push subscriptions:', err);
+  }
+}
+
+function getFirebaseApiKey(): string {
+  try {
+    const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(configPath)) {
+      const cfg = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+      return String(cfg.apiKey || '').trim();
+    }
+  } catch {
+    // Ignore
+  }
+  return '';
+}
+
+async function verifyTeacherBearerToken(req: Request): Promise<{ ok: boolean; email?: string; error?: string }> {
+  const authHeader = String(req.headers.authorization || '').trim();
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!idToken) {
+    return { ok: false, error: '인증 토큰이 필요합니다.' };
+  }
+  const apiKey = getFirebaseApiKey();
+  if (!apiKey) {
+    return { ok: false, error: 'Firebase 설정을 확인할 수 없습니다.' };
+  }
+  try {
+    const resp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!resp.ok) {
+      return { ok: false, error: 'Google 인증 토큰이 유효하지 않습니다.' };
+    }
+    const data = (await resp.json()) as { users?: Array<{ email?: string; emailVerified?: boolean }> };
+    const user = data.users?.[0];
+    const email = String(user?.email || '').trim().toLowerCase();
+    if (!user || !user.emailVerified || email !== TEACHER_EMAIL.toLowerCase()) {
+      return { ok: false, error: `선생님 계정(${TEACHER_EMAIL}) 인증이 필요합니다.` };
+    }
+    return { ok: true, email };
+  } catch {
+    return { ok: false, error: '토큰 검증 중 오류가 발생했습니다.' };
+  }
+}
+
+async function sendWebPushToTeacher(payload: {
+  title: string;
+  body: string;
+  tag: string;
+  url?: string;
+  type?: string;
+}): Promise<{ sent: number; removed: number }> {
+  getOrCreateVapidKeys();
+  const subs = getPushSubscriptions();
+  if (subs.length === 0) return { sent: 0, removed: 0 };
+
+  let sent = 0;
+  const expiredEndpoints = new Set<string>();
+  const jsonPayload = JSON.stringify({
+    title: payload.title,
+    body: payload.body,
+    tag: payload.tag,
+    url: payload.url || '/?openTeacher=1',
+    type: payload.type || 'alert',
+  });
+
+  await Promise.allSettled(
+    subs.map(async (item) => {
+      try {
+        await webpush.sendNotification(
+          {
+            endpoint: item.endpoint,
+            keys: item.keys,
+            expirationTime: item.expirationTime ?? null,
+          },
+          jsonPayload,
+          { TTL: 300 }
+        );
+        sent += 1;
+      } catch (err: any) {
+        const statusCode = err?.statusCode;
+        if (statusCode === 404 || statusCode === 410) {
+          expiredEndpoints.add(item.endpoint);
+        } else {
+          console.warn('Web push send error:', statusCode || err?.message);
+        }
+      }
+    })
+  );
+
+  if (expiredEndpoints.size > 0) {
+    savePushSubscriptions(subs.filter((s) => !expiredEndpoints.has(s.endpoint)));
+  }
+
+  return { sent, removed: expiredEndpoints.size };
+}
+
+app.get('/api/push/vapid-public-key', (_req: Request, res: Response) => {
+  const { publicKey } = getOrCreateVapidKeys();
+  return res.json({ success: true, publicKey });
+});
+
+app.post('/api/push/subscribe', async (req: Request, res: Response) => {
+  const authResult = await verifyTeacherBearerToken(req);
+  if (!authResult.ok || !authResult.email) {
+    return res.status(403).json({ success: false, error: authResult.error });
+  }
+
+  const { subscription, deviceLabel = 'iPad / 기기' } = req.body || {};
+  const endpoint = String(subscription?.endpoint || '').trim();
+  const p256dh = String(subscription?.keys?.p256dh || '').trim();
+  const authKey = String(subscription?.keys?.auth || '').trim();
+
+  if (!endpoint || !p256dh || !authKey || !endpoint.startsWith('https://')) {
+    return res.status(400).json({ success: false, error: '유효하지 않은 푸시 구독 정보입니다.' });
+  }
+
+  const subs = getPushSubscriptions();
+  const filtered = subs.filter((s) => s.endpoint !== endpoint);
+  const nextSub: StoredPushSub = {
+    id: `push-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    endpoint,
+    keys: { p256dh, auth: authKey },
+    expirationTime: subscription?.expirationTime ?? null,
+    deviceLabel: String(deviceLabel).slice(0, 80),
+    userEmail: authResult.email,
+    updatedAt: new Date().toISOString(),
+  };
+  filtered.unshift(nextSub);
+  savePushSubscriptions(filtered.slice(0, 20));
+
+  return res.json({ success: true, count: filtered.slice(0, 20).length });
+});
+
+app.post('/api/push/unsubscribe', async (req: Request, res: Response) => {
+  const authResult = await verifyTeacherBearerToken(req);
+  if (!authResult.ok) {
+    return res.status(403).json({ success: false, error: authResult.error });
+  }
+  const endpoint = String(req.body?.endpoint || '').trim();
+  if (endpoint) {
+    const subs = getPushSubscriptions();
+    savePushSubscriptions(subs.filter((s) => s.endpoint !== endpoint));
+  }
+  return res.json({ success: true });
+});
+
+app.post('/api/push/test', async (req: Request, res: Response) => {
+  const authResult = await verifyTeacherBearerToken(req);
+  if (!authResult.ok) {
+    return res.status(403).json({ success: false, error: authResult.error });
+  }
+  const result = await sendWebPushToTeacher({
+    title: '🔔 1학년 5반 정보 · 알림 테스트',
+    body: '아이패드 알림 창 연동이 정상적으로 작동하고 있습니다!',
+    tag: `test-${Date.now()}`,
+    url: '/?openTeacher=1',
+    type: 'test',
+  });
+  return res.json({ success: true, ...result });
+});
+
+app.post('/api/push/notify', async (req: Request, res: Response) => {
+  try {
+    const {
+      type = 'entry',
+      eventId = '',
+      grade = '1',
+      classNum = '',
+      studentNumber = '',
+      studentName = '',
+      score,
+      requestType,
+    } = req.body || {};
+
+    const cleanGrade = String(grade || '1').trim().slice(0, 10) || '1';
+    const cleanClass = String(classNum || '').trim().slice(0, 10);
+    const cleanNum = String(studentNumber || '').trim().slice(0, 10);
+    const cleanName = String(studentName || '').trim().slice(0, 40);
+    if (!cleanName) {
+      return res.status(400).json({ success: false, error: '학생 정보가 부족합니다.' });
+    }
+
+    const isOurClass = isAuthorized1Class5(cleanGrade, cleanClass, cleanName);
+    const studentLabel = `${cleanGrade}학년 ${cleanClass}반 ${cleanNum ? `${cleanNum}번 ` : ''}${cleanName}`;
+
+    let title = '1학년 5반 정보 · 학생 알림';
+    let body = `${studentLabel} 학생이 활동했습니다.`;
+    const safeTag = String(eventId || `${type}-${Date.now()}`).replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 80);
+
+    if (type === 'entry') {
+      title = isOurClass ? '✅ 우리반 학생 앱 입장' : '🚨 타반 학생 접속 감지';
+      body = isOurClass
+        ? `${studentLabel} 학생이 보안 잠금을 통과해 입장했습니다.`
+        : `미등록/타반(${studentLabel}) 학생이 앱에 입장했습니다.`;
+    } else if (type === 'submission') {
+      const cleanScore = Math.min(100, Math.max(0, Math.round(Number(score) || 0)));
+      title = isOurClass ? `📝 모의고사 제출 (${cleanScore}점)` : `⚠️ 타반 모의고사 제출 (${cleanScore}점)`;
+      body = `${studentLabel} 학생이 답안을 제출했습니다.`;
+    } else if (type === 'cheatsheet') {
+      const actionLabel = requestType === 'download' ? 'PDF 다운로드' : '미리보기·인쇄';
+      title = '📄 벼락치기 노트 수락 요청';
+      body = `${studentLabel} 학생이 ${actionLabel} 승인을 요청했습니다.`;
+    } else {
+      return res.status(400).json({ success: false, error: '지원하지 않는 알림 유형입니다.' });
+    }
+
+    const result = await sendWebPushToTeacher({
+      title,
+      body,
+      tag: safeTag,
+      url: '/?openTeacher=1',
+      type,
+    });
+
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Push error' });
   }
 });
 

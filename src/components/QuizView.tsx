@@ -3,6 +3,7 @@ import { Question, TopicType } from '../types/quiz';
 import { CheckCircle2, AlertCircle, Sparkles, Clock, HelpCircle, ArrowRight, ArrowLeft, RotateCcw, BookOpen, Award } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { saveSubmissionToFirestore } from '../firebase';
+import { notifyTeacherPush } from '../utils/teacherNotifications';
 
 interface QuizViewProps {
   questions: Question[];
@@ -192,6 +193,15 @@ export const QuizView: React.FC<QuizViewProps> = ({
         timeSpentSeconds: timeSpent,
         userAnswers,
         topicScores,
+      });
+
+      notifyTeacherPush({
+        type: 'submission',
+        grade: targetGrade,
+        classNum: targetClass,
+        studentNumber: targetNumber,
+        studentName: targetName,
+        score: scorePercent,
       });
 
       setSubmittedToTeacher(true);

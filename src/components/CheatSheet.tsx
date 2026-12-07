@@ -29,6 +29,7 @@ import {
   subscribeSingleCheatSheetRequest,
 } from '../firebase';
 import type { StudentAuthInfo } from './AccessLock';
+import { notifyTeacherPush } from '../utils/teacherNotifications';
 
 type SectionKey =
   | 'all'
@@ -1286,6 +1287,15 @@ export const CheatSheet: React.FC<CheatSheetProps> = ({
     try {
       const record = await requestCheatSheetPermissionInFirestore({
         sessionId,
+        grade: studentInfo?.grade || '1',
+        classNum: studentInfo?.classNum || '5',
+        studentNumber: studentInfo?.studentNumber || '0',
+        studentName: studentInfo?.studentName || '학생',
+        requestType: type,
+      });
+      notifyTeacherPush({
+        type: 'cheatsheet',
+        eventId: record.id,
         grade: studentInfo?.grade || '1',
         classNum: studentInfo?.classNum || '5',
         studentNumber: studentInfo?.studentNumber || '0',

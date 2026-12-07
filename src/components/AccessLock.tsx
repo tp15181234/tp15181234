@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Lock, AlertCircle, ArrowRight, KeyRound, User, ShieldAlert } from 'lucide-react';
+import { Lock, AlertCircle, ArrowRight, KeyRound, User, ShieldAlert, UserCheck } from 'lucide-react';
 import { SECRET_GATE_PIN } from '../data/classRoster';
 import {
   saveGatekeeperAccessToFirestore,
   createActiveSessionInFirestore,
   makeSessionId,
 } from '../firebase';
+import { notifyTeacherPush } from '../utils/teacherNotifications';
 
 export interface StudentAuthInfo {
   grade: string;
@@ -18,12 +19,16 @@ interface AccessLockProps {
   onUnlock: (info: StudentAuthInfo, sessionId: string) => void;
   kickedNotice?: string | null;
   onClearKickedNotice?: () => void;
+  teacherUserEmail?: string | null;
+  onTeacherQuickEnter?: () => void;
 }
 
 export const AccessLock: React.FC<AccessLockProps> = ({
   onUnlock,
   kickedNotice,
   onClearKickedNotice,
+  teacherUserEmail,
+  onTeacherQuickEnter,
 }) => {
   // Student identification inputs (Required before gatekeeper unlock)
   const [grade, setGrade] = useState('1');
@@ -31,7 +36,7 @@ export const AccessLock: React.FC<AccessLockProps> = ({
   const [studentNumber, setStudentNumber] = useState('');
   const [studentName, setStudentName] = useState('');
 
-  // 9-digit PIN state (151800123)
+  // 10-digit PIN state (1518123456)
   const [inputCode, setInputCode] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [isShaking, setIsShaking] = useState(false);
@@ -55,10 +60,10 @@ export const AccessLock: React.FC<AccessLockProps> = ({
       return;
     }
 
-    // 2. Validate PIN code (9 digits)
+    // 2. Validate PIN code
     if (trimmedCode !== SECRET_GATE_PIN) {
       setIsShaking(true);
-      setErrorMessage('입장 코드가 일치하지 않습니다. 9자리 비밀번호를 다시 확인해 주세요.');
+      setErrorMessage(`입장 코드가 일치하지 않습니다. ${SECRET_GATE_PIN.length}자리 비밀번호를 다시 확인해 주세요.`);
       setTimeout(() => setIsShaking(false), 500);
       return;
     }
@@ -85,6 +90,14 @@ export const AccessLock: React.FC<AccessLockProps> = ({
           currentTab: 'exam',
         }),
       ]);
+      notifyTeacherPush({
+        type: 'entry',
+        eventId: sessionId,
+        grade: trimmedGrade,
+        classNum: trimmedClass,
+        studentNumber: trimmedNum,
+        studentName: trimmedName,
+      });
     } catch {
       // Best-effort network sync
     } finally {
@@ -110,6 +123,26 @@ export const AccessLock: React.FC<AccessLockProps> = ({
           isShaking ? 'animate-bounce' : ''
         }`}
       >
+        {/* Authenticated Teacher Quick Entry (only visible on teacher's signed-in device) */}
+        {teacherUserEmail && onTeacherQuickEnter && (
+          <div className="mb-4 p-3.5 bg-blue-950/70 border border-blue-600/60 rounded-xl text-blue-100 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-start gap-2">
+              <UserCheck className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+              <div className="leading-relaxed">
+                <div className="font-bold text-white">👑 선생님 계정 인증됨</div>
+                <p className="text-[11px] text-blue-200 font-mono truncate">{teacherUserEmail}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onTeacherQuickEnter}
+              className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs whitespace-nowrap shrink-0 transition-colors"
+            >
+              바로 선생님 확인 열기
+            </button>
+          </div>
+        )}
+
         {/* Kicked / Remote Forced Lockout Banner */}
         {kickedNotice && (
           <div className="mb-4 p-3.5 bg-red-950/80 border border-red-700 rounded-xl text-red-200 text-xs flex items-start gap-2.5">
@@ -136,7 +169,7 @@ export const AccessLock: React.FC<AccessLockProps> = ({
             </h1>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
               본 앱은 1학년 5반 학생 전용 학습 시스템입니다.<br />
-              수험자 정보와 <strong>보안 입장 코드(9자리)</strong>를 입력하여 입장하세요.
+              수험자 정보와 <strong>보안 입장 코드({SECRET_GATE_PIN.length}자리)</strong>를 입력하여 입장하세요.
             </p>
           </div>
         </div>
@@ -200,34 +233,34 @@ export const AccessLock: React.FC<AccessLockProps> = ({
             </div>
           </div>
 
-          {/* 9-Digit PIN Code Input */}
+          {/* PIN Code Input */}
           <div className="p-3.5 sm:p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
             <div className="flex items-center justify-between text-xs font-bold text-blue-400 pb-1 border-b border-slate-800">
               <span className="flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5" />
                 <span>보안 비밀번호</span>
               </span>
-              <span className="text-[10px] text-slate-500 font-mono">9자리 숫자</span>
+              <span className="text-[10px] text-slate-500 font-mono">{SECRET_GATE_PIN.length}자리 숫자</span>
             </div>
 
             <div className="relative mt-2">
               <input
                 type="password"
                 inputMode="numeric"
-                maxLength={9}
+                maxLength={SECRET_GATE_PIN.length}
                 value={inputCode}
                 onChange={(e) => {
                   setInputCode(e.target.value.replace(/[^0-9]/g, ''));
                   setErrorMessage('');
                 }}
-                placeholder="비밀번호 9자리"
+                placeholder={`비밀번호 ${SECRET_GATE_PIN.length}자리`}
                 className="w-full text-center tracking-[0.22em] sm:tracking-[0.28em] font-mono text-lg sm:text-xl py-3 px-4 min-h-[46px] bg-slate-950 border border-slate-700 rounded-xl text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
               />
             </div>
 
             {/* Dots indicator */}
             <div className="flex justify-center gap-1.5 sm:gap-2 pt-1">
-              {Array.from({ length: 9 }).map((_, i) => (
+              {Array.from({ length: SECRET_GATE_PIN.length }).map((_, i) => (
                 <div
                   key={i}
                   className={`w-2.5 h-2.5 rounded-full transition-all ${

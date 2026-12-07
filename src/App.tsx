@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { Navbar } from './components/Navbar';
 import { QuizView } from './components/QuizView';
@@ -13,6 +13,7 @@ import { ModelCompareMnistLab } from './components/ModelCompareMnistLab';
 import { AccessLock, StudentAuthInfo } from './components/AccessLock';
 import { TeacherDashboard } from './components/TeacherDashboard';
 import { GoogleAuthModal, GoogleUser, TEACHER_EMAIL } from './components/GoogleAuthModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   auth,
   subscribeSubmissions,
@@ -23,11 +24,16 @@ import {
   markSessionLeftInFirestore,
 } from './firebase';
 import { INITIAL_QUESTIONS } from './data/questionBank';
+import { isAuthorized1Class5, TEACHER_NAME } from './data/classRoster';
+import {
+  syncTeacherPushSubscription,
+  showLocalTeacherNotification,
+} from './utils/teacherNotifications';
 import { TopicType } from './types/quiz';
 import { BookOpen, Layers, Lock, Cpu, Network, Brain, Grid } from 'lucide-react';
 
 export default function App() {
-  // Password gatekeeper lock state (Code: 151800123) - Always locked on launch/refresh
+  // Password gatekeeper lock state (Code: 1518123456) - Always locked on launch/refresh
   const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [kickedNotice, setKickedNotice] = useState<string | null>(null);
@@ -86,21 +92,76 @@ export default function App() {
   const [alertCount, setAlertCount] = useState(0);
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
 
-  // Real-time Cloud Firestore submission, alert & cheat-sheet approval request counts strictly for authenticated teacher
+  const seenAlertIdsRef = useRef<Set<string>>(new Set());
+  const seenSubIdsRef = useRef<Set<string>>(new Set());
+  const seenReqTimesRef = useRef<Record<string, string>>({});
+  const initializedStreamsRef = useRef<{ alerts: boolean; subs: boolean; reqs: boolean }>({
+    alerts: false,
+    subs: false,
+    reqs: false,
+  });
+
+  // Sync Web Push subscription silently & handle notification click -> open TeacherDashboard
   useEffect(() => {
-    if (!isUnlocked || !isTeacher || !isAuthReady) {
+    if (!isTeacher || !isAuthReady) return;
+    syncTeacherPushSubscription().catch(() => {});
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('openTeacher') === '1') {
+      setStudentInfo({ grade: '1', classNum: '5', studentNumber: '0', studentName: TEACHER_NAME });
+      setIsUnlocked(true);
+      setIsTeacherModalOpen(true);
+    }
+
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data && event.data.type === 'OPEN_TEACHER_DASHBOARD') {
+        setStudentInfo({ grade: '1', classNum: '5', studentNumber: '0', studentName: TEACHER_NAME });
+        setIsUnlocked(true);
+        setIsTeacherModalOpen(true);
+      }
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+    return () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
+    };
+  }, [isTeacher, isAuthReady]);
+
+  // Real-time Cloud Firestore submission, alert & cheat-sheet approval request listeners + iPad notifications for authenticated teacher
+  useEffect(() => {
+    if (!isTeacher || !isAuthReady) {
       setSubmissionCount(0);
       setAlertCount(0);
       setPendingRequestCount(0);
-      if (!isTeacher) {
-        setIsTeacherModalOpen(false);
-      }
+      setIsTeacherModalOpen(false);
+      seenAlertIdsRef.current.clear();
+      seenSubIdsRef.current.clear();
+      seenReqTimesRef.current = {};
+      initializedStreamsRef.current = { alerts: false, subs: false, reqs: false };
       return;
     }
 
     const unsubscribeSubs = subscribeSubmissions(
       (list) => {
         setSubmissionCount(list.length);
+        if (!initializedStreamsRef.current.subs) {
+          list.forEach((s) => seenSubIdsRef.current.add(s.id));
+          initializedStreamsRef.current.subs = true;
+          return;
+        }
+        list.forEach((s) => {
+          if (!seenSubIdsRef.current.has(s.id)) {
+            seenSubIdsRef.current.add(s.id);
+            showLocalTeacherNotification({
+              title: `📝 모의고사 제출 (${s.score}점)`,
+              body: `${s.grade || '1'}학년 ${s.classNum || '5'}반 ${s.studentNumber}번 ${s.studentName} 학생이 답안을 제출했습니다.`,
+              tag: `sub-${s.id}`,
+            });
+          }
+        });
       },
       (err) => {
         console.warn('Submission count listener note:', err.message);
@@ -110,6 +171,29 @@ export default function App() {
     const unsubscribeAlerts = subscribeAlerts(
       (list) => {
         setAlertCount(list.length);
+        if (!initializedStreamsRef.current.alerts) {
+          list.forEach((a) => seenAlertIdsRef.current.add(a.id));
+          initializedStreamsRef.current.alerts = true;
+          return;
+        }
+        list.forEach((a) => {
+          if (!seenAlertIdsRef.current.has(a.id)) {
+            seenAlertIdsRef.current.add(a.id);
+            const isOur = isAuthorized1Class5(a.grade, a.classNum, a.studentName);
+            const studentLabel = `${a.grade}학년 ${a.classNum}반 ${a.studentNumber ? `${a.studentNumber}번 ` : ''}${a.studentName}`;
+            showLocalTeacherNotification({
+              title: isOur
+                ? '✅ 우리반 학생 앱 입장'
+                : a.eventType === 'SUBMISSION'
+                ? '🚨 타반 답안 제출'
+                : '🚨 타반 학생 접속 감지',
+              body: isOur
+                ? `${studentLabel} 학생이 보안 잠금을 통과해 입장했습니다.`
+                : `미등록/타반(${studentLabel}) 학생이 감지되었습니다.`,
+              tag: `alert-${a.id}`,
+            });
+          }
+        });
       },
       (err) => {
         console.warn('Alert count listener note:', err.message);
@@ -122,6 +206,35 @@ export default function App() {
           (r) => r.downloadStatus === 'pending' || r.previewStatus === 'pending'
         ).length;
         setPendingRequestCount(pending);
+
+        if (!initializedStreamsRef.current.reqs) {
+          list.forEach((r) => {
+            seenReqTimesRef.current[r.id] = r.requestedAt || '';
+          });
+          initializedStreamsRef.current.reqs = true;
+          return;
+        }
+
+        list.forEach((r) => {
+          const prevTime = seenReqTimesRef.current[r.id];
+          const isPending = r.downloadStatus === 'pending' || r.previewStatus === 'pending';
+          if (isPending && prevTime !== (r.requestedAt || '')) {
+            seenReqTimesRef.current[r.id] = r.requestedAt || '';
+            const actionLabel =
+              r.downloadStatus === 'pending' && r.previewStatus === 'pending'
+                ? 'PDF 다운로드 및 미리보기'
+                : r.downloadStatus === 'pending'
+                ? 'PDF 다운로드'
+                : '미리보기·인쇄';
+            showLocalTeacherNotification({
+              title: '📄 벼락치기 노트 수락 요청',
+              body: `${r.grade}학년 ${r.classNum}반 ${r.studentName} 학생이 ${actionLabel} 승인을 요청했습니다.`,
+              tag: `req-${r.id}`,
+            });
+          } else {
+            seenReqTimesRef.current[r.id] = r.requestedAt || '';
+          }
+        });
       },
       (err) => {
         console.warn('CheatSheet request count listener note:', err.message);
@@ -133,7 +246,7 @@ export default function App() {
       unsubscribeAlerts();
       unsubscribeRequests();
     };
-  }, [isUnlocked, isTeacher, isAuthReady]);
+  }, [isTeacher, isAuthReady]);
 
   // Real-time session presence heartbeat + remote kick listener
   useEffect(() => {
@@ -216,19 +329,35 @@ export default function App() {
     setIsUnlocked(false);
   };
 
-  // If locked, render the 151800123 security PIN gatekeeper screen
+  // If locked, render the 1518123456 security PIN gatekeeper screen
   if (!isUnlocked) {
     return (
-      <AccessLock
-        kickedNotice={kickedNotice}
-        onClearKickedNotice={() => setKickedNotice(null)}
-        onUnlock={(info, sessionId) => {
-          setStudentInfo(info);
-          setActiveSessionId(sessionId);
-          setKickedNotice(null);
-          setIsUnlocked(true);
-        }}
-      />
+      <>
+        <AccessLock
+          kickedNotice={kickedNotice}
+          onClearKickedNotice={() => setKickedNotice(null)}
+          teacherUserEmail={isTeacher ? currentUser?.email || TEACHER_EMAIL : null}
+          onTeacherQuickEnter={() => {
+            setStudentInfo({
+              grade: '1',
+              classNum: '5',
+              studentNumber: '0',
+              studentName: TEACHER_NAME,
+            });
+            setActiveSessionId(null);
+            setKickedNotice(null);
+            setIsUnlocked(true);
+            setIsTeacherModalOpen(true);
+          }}
+          onUnlock={(info, sessionId) => {
+            setStudentInfo(info);
+            setActiveSessionId(sessionId);
+            setKickedNotice(null);
+            setIsUnlocked(true);
+          }}
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
@@ -462,6 +591,8 @@ export default function App() {
         onLogin={handleLogin}
         onLogout={handleLogout}
       />
+
+      <OfflineIndicator />
     </div>
   );
 }
