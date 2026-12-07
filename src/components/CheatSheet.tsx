@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   CheckCircle,
@@ -15,9 +15,20 @@ import {
   X,
   Loader2,
   Eye,
+  Lock,
+  Clock,
+  ShieldCheck,
+  XCircle,
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas-pro';
+import {
+  CheatSheetApprovalStatus,
+  CheatSheetRequestRecord,
+  requestCheatSheetPermissionInFirestore,
+  subscribeSingleCheatSheetRequest,
+} from '../firebase';
+import type { StudentAuthInfo } from './AccessLock';
 
 type SectionKey =
   | 'all'
@@ -1002,18 +1013,61 @@ const CheatSheetSections: React.FC<CheatSheetSectionsProps> = ({
   );
 };
 
-export const CheatSheet: React.FC = () => {
+interface CheatSheetProps {
+  sessionId?: string | null;
+  studentInfo?: StudentAuthInfo;
+  isTeacher?: boolean;
+}
+
+export const CheatSheet: React.FC<CheatSheetProps> = ({
+  sessionId = null,
+  studentInfo,
+  isTeacher = false,
+}) => {
   const [activeSection, setActiveSection] = useState<SectionKey>('all');
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [pdfFeedback, setPdfFeedback] = useState<{
-    type: 'success' | 'error';
+    type: 'success' | 'error' | 'info';
     message: string;
   } | null>(null);
 
-  const pdfCaptureRef = useRef<HTMLDivElement>(null);
+  const [permissionRecord, setPermissionRecord] = useState<CheatSheetRequestRecord | null>(null);
+  const [isSubmittingRequest, setIsSubmittingRequest] = useState<'download' | 'preview' | null>(
+    null
+  );
+  const [waitModalAction, setWaitModalAction] = useState<'download' | 'preview' | null>(null);
+  const [pendingAutoAction, setPendingAutoAction] = useState<'download' | 'preview' | null>(null);
 
-  const handleDownloadPdf = async () => {
+  const pdfCaptureRef = useRef<HTMLDivElement>(null);
+  const prevDownloadStatusRef = useRef<CheatSheetApprovalStatus>('none');
+  const prevPreviewStatusRef = useRef<CheatSheetApprovalStatus>('none');
+
+  const downloadStatus: CheatSheetApprovalStatus = permissionRecord?.downloadStatus || 'none';
+  const previewStatus: CheatSheetApprovalStatus = permissionRecord?.previewStatus || 'none';
+  const isDownloadApproved = downloadStatus === 'approved';
+  const isPreviewApproved = previewStatus === 'approved';
+
+  useEffect(() => {
+    if (!sessionId) {
+      setPermissionRecord(null);
+      return;
+    }
+
+    const unsub = subscribeSingleCheatSheetRequest(
+      sessionId,
+      (req) => {
+        setPermissionRecord(req);
+      },
+      (err) => {
+        console.warn('CheatSheet permission listener note:', err.message);
+      }
+    );
+
+    return () => unsub();
+  }, [sessionId]);
+
+  const executePdfDownload = async () => {
     if (isGeneratingPdf) return;
     const container = pdfCaptureRef.current;
     if (!container) {
@@ -1180,11 +1234,121 @@ export const CheatSheet: React.FC = () => {
     }
   };
 
+  // Watch real-time teacher approval transitions
+  useEffect(() => {
+    const prevD = prevDownloadStatusRef.current;
+    const prevP = prevPreviewStatusRef.current;
+    prevDownloadStatusRef.current = downloadStatus;
+    prevPreviewStatusRef.current = previewStatus;
+
+    if (prevD !== 'approved' && downloadStatus === 'approved') {
+      if (pendingAutoAction === 'download' || waitModalAction === 'download') {
+        setWaitModalAction(null);
+        setPendingAutoAction(null);
+        setPdfFeedback({
+          type: 'success',
+          message: '선생님이 PDF 다운로드를 수락했습니다! 다운로드를 시작합니다.',
+        });
+        executePdfDownload();
+      }
+    }
+
+    if (prevP !== 'approved' && previewStatus === 'approved') {
+      if (pendingAutoAction === 'preview' || waitModalAction === 'preview') {
+        setWaitModalAction(null);
+        setPendingAutoAction(null);
+        setPdfFeedback({
+          type: 'success',
+          message: '선생님이 미리보기 · 인쇄를 수락했습니다!',
+        });
+        setIsPrintModalOpen(true);
+      }
+    }
+
+    if (previewStatus !== 'approved' && isPrintModalOpen) {
+      setIsPrintModalOpen(false);
+    }
+  }, [downloadStatus, previewStatus, pendingAutoAction, waitModalAction, isPrintModalOpen]);
+
+  const sendTeacherApprovalRequest = async (type: 'download' | 'preview') => {
+    if (!sessionId) {
+      setPdfFeedback({
+        type: 'error',
+        message: '접속 세션 정보가 없습니다. 보안 잠금 화면으로 돌아가 다시 입장해 주세요.',
+      });
+      return;
+    }
+
+    setIsSubmittingRequest(type);
+    setPendingAutoAction(type);
+    setWaitModalAction(type);
+
+    try {
+      const record = await requestCheatSheetPermissionInFirestore({
+        sessionId,
+        grade: studentInfo?.grade || '1',
+        classNum: studentInfo?.classNum || '5',
+        studentNumber: studentInfo?.studentNumber || '0',
+        studentName: studentInfo?.studentName || '학생',
+        requestType: type,
+      });
+      setPermissionRecord(record);
+      setPdfFeedback({
+        type: 'info',
+        message:
+          type === 'download'
+            ? '선생님 확인 화면에 PDF 다운로드 수락 요청을 보냈습니다. 선생님이 수락하면 바로 다운로드할 수 있습니다.'
+            : '선생님 확인 화면에 미리보기 · 인쇄 수락 요청을 보냈습니다. 선생님이 수락하면 열람할 수 있습니다.',
+      });
+    } catch (err) {
+      console.error('Failed to send cheatsheet approval request:', err);
+      setPdfFeedback({
+        type: 'error',
+        message: '선생님께 승인 요청을 보내는 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.',
+      });
+      setWaitModalAction(null);
+      setPendingAutoAction(null);
+    } finally {
+      setIsSubmittingRequest(null);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (isDownloadApproved) {
+      await executePdfDownload();
+      return;
+    }
+    await sendTeacherApprovalRequest('download');
+  };
+
+  const handleOpenPreview = async () => {
+    if (isPreviewApproved) {
+      setIsPrintModalOpen(true);
+      return;
+    }
+    await sendTeacherApprovalRequest('preview');
+  };
+
+  const handleModalPrint = async () => {
+    if (!isPreviewApproved) {
+      await sendTeacherApprovalRequest('preview');
+      return;
+    }
+    window.print();
+  };
+
+  const activeWaitStatus: CheatSheetApprovalStatus =
+    waitModalAction === 'download'
+      ? downloadStatus
+      : waitModalAction === 'preview'
+      ? previewStatus
+      : 'none';
+
   return (
     <>
       <div
         className={`max-w-5xl mx-auto w-full min-w-0 space-y-4 sm:space-y-6 ${
-          isPrintModalOpen ? 'print:hidden' : ''
+          isPrintModalOpen || !isPreviewApproved ? 'print:hidden' : ''
         }`}
       >
         {/* Header */}
@@ -1206,17 +1370,38 @@ export const CheatSheet: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleDownloadPdf}
-                  disabled={isGeneratingPdf}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 rounded-lg shadow-xs transition-colors min-h-[38px]"
+                  disabled={isGeneratingPdf || isSubmittingRequest === 'download'}
+                  className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg shadow-xs transition-colors min-h-[38px] ${
+                    isDownloadApproved
+                      ? 'text-white bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400'
+                      : downloadStatus === 'pending'
+                      ? 'text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300'
+                      : 'text-white bg-slate-800 hover:bg-slate-900'
+                  }`}
                 >
                   {isGeneratingPdf ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                       <span>전체 PDF 생성 중...</span>
                     </>
-                  ) : (
+                  ) : isSubmittingRequest === 'download' ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      <span>수락 요청 중...</span>
+                    </>
+                  ) : isDownloadApproved ? (
                     <>
                       <FileDown className="w-4 h-4 shrink-0" />
+                      <span>전체 내용 PDF 다운로드 (승인됨)</span>
+                    </>
+                  ) : downloadStatus === 'pending' ? (
+                    <>
+                      <Clock className="w-4 h-4 shrink-0" />
+                      <span>PDF 다운로드 수락 대기 중</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
                       <span>전체 내용 PDF 다운로드</span>
                     </>
                   )}
@@ -1224,13 +1409,56 @@ export const CheatSheet: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => setIsPrintModalOpen(true)}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors min-h-[38px]"
+                  onClick={handleOpenPreview}
+                  disabled={isSubmittingRequest === 'preview'}
+                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors min-h-[38px] border ${
+                    isPreviewApproved
+                      ? 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border-emerald-300'
+                      : previewStatus === 'pending'
+                      ? 'text-amber-900 bg-amber-50 hover:bg-amber-100 border-amber-300'
+                      : 'text-slate-700 bg-slate-100 hover:bg-slate-200 border-slate-200'
+                  }`}
                 >
-                  <Eye className="w-4 h-4 shrink-0" />
-                  <span>미리보기 · 인쇄</span>
+                  {isSubmittingRequest === 'preview' ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      <span>수락 요청 중...</span>
+                    </>
+                  ) : isPreviewApproved ? (
+                    <>
+                      <Eye className="w-4 h-4 shrink-0" />
+                      <span>미리보기 · 인쇄 (승인됨)</span>
+                    </>
+                  ) : previewStatus === 'pending' ? (
+                    <>
+                      <Clock className="w-4 h-4 shrink-0" />
+                      <span>미리보기 수락 대기 중</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                      <span>미리보기 · 인쇄</span>
+                    </>
+                  )}
                 </button>
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2">
+              <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+              <span>
+                벼락치기 노트 <strong>PDF 다운로드</strong> 및 <strong>미리보기 · 인쇄</strong>는 버튼을 눌러 요청한 뒤{' '}
+                <strong>선생님 확인에서 수락</strong>해 주셔야 이용할 수 있습니다.
+              </span>
+              {(isDownloadApproved || isPreviewApproved) && (
+                <span className="ml-auto font-bold text-emerald-700">
+                  {isDownloadApproved && isPreviewApproved
+                    ? '✓ 다운로드·미리보기 모두 승인됨'
+                    : isDownloadApproved
+                    ? '✓ PDF 다운로드 승인됨'
+                    : '✓ 미리보기·인쇄 승인됨'}
+                </span>
+              )}
             </div>
 
             {pdfFeedback && (
@@ -1238,6 +1466,8 @@ export const CheatSheet: React.FC = () => {
                 className={`px-3.5 py-2.5 rounded-lg text-xs font-semibold border ${
                   pdfFeedback.type === 'success'
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : pdfFeedback.type === 'info'
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
                     : 'bg-red-50 border-red-200 text-red-700'
                 }`}
               >
@@ -1277,7 +1507,7 @@ export const CheatSheet: React.FC = () => {
         <CheatSheetSections activeSection={activeSection} forPdf={false} />
       </div>
 
-      {/* Offscreen Fixed-Width A4 Container (ALWAYS mounted with ALL 8 sections in full detail for reliable PDF download) */}
+      {/* Offscreen Fixed-Width A4 Container (ALWAYS mounted with ALL 8 sections in full detail for reliable PDF download once approved) */}
       <div
         ref={pdfCaptureRef}
         aria-hidden="true"
@@ -1315,8 +1545,102 @@ export const CheatSheet: React.FC = () => {
         <CheatSheetSections activeSection="all" forPdf={true} />
       </div>
 
-      {/* Full CheatSheet Printable & PDF Preview Modal (All 8 sections in full detail) */}
-      {isPrintModalOpen && (
+      {/* Teacher Approval Waiting Modal */}
+      {waitModalAction && (
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 text-center">
+            <div
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center mx-auto ${
+                activeWaitStatus === 'rejected'
+                  ? 'bg-red-100 text-red-600'
+                  : 'bg-amber-100 text-amber-600'
+              }`}
+            >
+              {activeWaitStatus === 'rejected' ? (
+                <XCircle className="w-6 h-6" />
+              ) : (
+                <Clock className="w-6 h-6 animate-pulse" />
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-base font-extrabold text-slate-900">
+                {activeWaitStatus === 'rejected'
+                  ? '선생님이 요청을 거절했습니다'
+                  : waitModalAction === 'download'
+                  ? 'PDF 다운로드 선생님 수락 대기 중'
+                  : '미리보기 · 인쇄 선생님 수락 대기 중'}
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                {activeWaitStatus === 'rejected' ? (
+                  <>
+                    선생님 확인에서{' '}
+                    <strong>
+                      {waitModalAction === 'download' ? 'PDF 다운로드' : '미리보기 · 인쇄'}
+                    </strong>{' '}
+                    요청이 거절(또는 승인 취소)되었습니다. 필요한 경우 다시 요청해 주세요.
+                  </>
+                ) : (
+                  <>
+                    선생님께 요청이 전송되었습니다. 선생님이 <strong>선생님 확인</strong>에서 수락해
+                    주시면 바로{' '}
+                    <strong>
+                      {waitModalAction === 'download' ? 'PDF 다운로드가 시작' : '미리보기 화면이 열림'}
+                    </strong>
+                    됩니다.
+                  </>
+                )}
+              </p>
+              {isTeacher && activeWaitStatus !== 'rejected' && (
+                <p className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 mt-2">
+                  현재 선생님 계정으로 로그인되어 있습니다. 상단의 <strong>[선생님 확인]</strong>을 눌러 수락해 주세요.
+                </p>
+              )}
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
+              <div>
+                신청자:{' '}
+                <strong className="text-slate-900">
+                  {studentInfo?.grade || '1'}학년 {studentInfo?.classNum || '5'}반{' '}
+                  {studentInfo?.studentNumber ? `${studentInfo.studentNumber}번 ` : ''}
+                  {studentInfo?.studentName || '학생'}
+                </strong>
+              </div>
+              <div>
+                요청 항목:{' '}
+                <strong className="text-slate-900">
+                  {waitModalAction === 'download'
+                    ? '벼락치기 노트 전체 PDF 다운로드'
+                    : '벼락치기 노트 미리보기 · 인쇄'}
+                </strong>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              {activeWaitStatus === 'rejected' && (
+                <button
+                  type="button"
+                  onClick={() => sendTeacherApprovalRequest(waitModalAction)}
+                  className="flex-1 py-2.5 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl min-h-[40px]"
+                >
+                  다시 수락 요청하기
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setWaitModalAction(null)}
+                className="flex-1 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl min-h-[40px]"
+              >
+                {activeWaitStatus === 'rejected' ? '닫기' : '요점노트 보면서 기다리기'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full CheatSheet Printable & PDF Preview Modal (ONLY accessible when Teacher approved preview) */}
+      {isPrintModalOpen && isPreviewApproved && (
         <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible">
           <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[94dvh] flex flex-col overflow-hidden print:max-h-none print:shadow-none print:border-none print:rounded-none print:overflow-visible">
             {/* Modal Toolbar (hidden in browser print) */}
@@ -1325,10 +1649,10 @@ export const CheatSheet: React.FC = () => {
                 <FileDown className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 shrink-0" />
                 <div className="min-w-0">
                   <span className="font-bold text-xs sm:text-sm text-slate-900 block truncate">
-                    벼락치기 전체 요점노트 (0~7단원) PDF 저장 &amp; 인쇄
+                    벼락치기 전체 요점노트 (0~7단원) 미리보기 · 인쇄
                   </span>
                   <span className="text-[11px] text-slate-500 hidden sm:block">
-                    앱에 보이는 벼락치기 전체 내용이 여러 쪽 A4 PDF 파일로 그대로 저장됩니다.
+                    선생님 승인을 받아 전체 요점노트를 미리보고 인쇄할 수 있습니다.
                   </span>
                 </div>
               </div>
@@ -1337,24 +1661,33 @@ export const CheatSheet: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleDownloadPdf}
-                  disabled={isGeneratingPdf}
-                  className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 rounded-lg shadow-xs min-h-[38px]"
+                  disabled={isGeneratingPdf || isSubmittingRequest === 'download'}
+                  className={`inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-bold rounded-lg shadow-xs min-h-[38px] ${
+                    isDownloadApproved
+                      ? 'text-white bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400'
+                      : 'text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300'
+                  }`}
                 >
                   {isGeneratingPdf ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>PDF 생성 중...</span>
                     </>
-                  ) : (
+                  ) : isDownloadApproved ? (
                     <>
                       <FileDown className="w-3.5 h-3.5" />
                       <span>PDF 파일 다운로드</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>PDF 다운로드 요청</span>
                     </>
                   )}
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={handleModalPrint}
                   className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg min-h-[38px]"
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -1376,6 +1709,8 @@ export const CheatSheet: React.FC = () => {
                 className={`mx-4 sm:mx-6 mt-3 px-3.5 py-2 rounded-lg text-xs font-semibold border print:hidden ${
                   pdfFeedback.type === 'success'
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : pdfFeedback.type === 'info'
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
                     : 'bg-red-50 border-red-200 text-red-700'
                 }`}
               >

@@ -115,6 +115,39 @@ service cloud.firestore {
         && data.teacherEmail is string && data.teacherEmail == 'tp15181234@gmail.com';
     }
 
+    function isValidRequestId(id) {
+      return id is string && id.size() >= 20 && id.size() <= 85 && id.matches('^req-sess-[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidExportStatus(s) {
+      return s is string && (s == 'none' || s == 'pending' || s == 'approved' || s == 'rejected');
+    }
+
+    function isValidCheatSheetRequest(data, docId) {
+      return data.keys().hasAll([
+          'id', 'sessionId', 'grade', 'classNum', 'studentNumber', 'studentName',
+          'isOurClass', 'downloadStatus', 'previewStatus', 'requestedAt',
+          'createdAt', 'updatedAt', 'teacherEmail'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sessionId', 'grade', 'classNum', 'studentNumber', 'studentName',
+          'isOurClass', 'downloadStatus', 'previewStatus', 'requestedAt',
+          'decidedAt', 'createdAt', 'updatedAt', 'teacherEmail'
+        ])
+        && data.id is string && data.id == docId
+        && data.sessionId is string && isValidSessionId(data.sessionId) && docId == ('req-' + data.sessionId)
+        && data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 10
+        && data.classNum is string && data.classNum.size() >= 1 && data.classNum.size() <= 10
+        && data.studentNumber is string && data.studentNumber.size() >= 1 && data.studentNumber.size() <= 10
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 40
+        && data.isOurClass is bool
+        && isValidExportStatus(data.downloadStatus)
+        && isValidExportStatus(data.previewStatus)
+        && data.requestedAt is string && data.requestedAt.size() >= 10 && data.requestedAt.size() <= 40
+        && (!('decidedAt' in data) || (data.decidedAt is string && data.decidedAt.size() <= 40))
+        && data.teacherEmail is string && data.teacherEmail == 'tp15181234@gmail.com';
+    }
+
     // --- Collection Rules ---
 
     // Connection health check document
@@ -178,6 +211,47 @@ service cloud.firestore {
           )
         );
       allow delete: if isTeacher() && isValidSessionId(sessionId);
+    }
+
+    // Cheat-sheet PDF download & print-preview approval requests:
+    // High-entropy req-sess-* ID lets the requesting session watch approval status via `get`;
+    // students can only create/update `pending` status (never `approved` or `rejected`);
+    // ONLY the verified teacher can list, approve/reject, or delete requests.
+    match /cheatsheet_requests/{requestId} {
+      allow get: if isTeacher()
+        || (isValidRequestId(requestId) && resource.data.teacherEmail == 'tp15181234@gmail.com');
+      allow list: if isTeacher() && resource.data.teacherEmail == 'tp15181234@gmail.com';
+      allow create: if isValidRequestId(requestId)
+        && isValidCheatSheetRequest(incoming(), requestId)
+        && exists(/databases/$(database)/documents/active_sessions/$(incoming().sessionId))
+        && (incoming().downloadStatus == 'pending' || incoming().downloadStatus == 'none')
+        && (incoming().previewStatus == 'pending' || incoming().previewStatus == 'none')
+        && (incoming().downloadStatus == 'pending' || incoming().previewStatus == 'pending')
+        && !('decidedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidRequestId(requestId)
+        && isValidCheatSheetRequest(incoming(), requestId)
+        && incoming().id == existing().id
+        && incoming().sessionId == existing().sessionId
+        && incoming().teacherEmail == existing().teacherEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isTeacher()
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['downloadStatus', 'previewStatus', 'requestedAt', 'updatedAt'])
+            && (
+              incoming().downloadStatus == existing().downloadStatus
+              || (existing().downloadStatus != 'approved' && incoming().downloadStatus == 'pending')
+            )
+            && (
+              incoming().previewStatus == existing().previewStatus
+              || (existing().previewStatus != 'approved' && incoming().previewStatus == 'pending')
+            )
+          )
+        );
+      allow delete: if isTeacher() && isValidRequestId(requestId);
     }
   }
 }

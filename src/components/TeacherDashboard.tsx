@@ -15,17 +15,24 @@ import {
   Radio,
   Ban,
   Laptop,
+  FileDown,
+  Eye,
+  Clock,
 } from 'lucide-react';
 import { Question } from '../types/quiz';
 import { isAuthorized1Class5 } from '../data/classRoster';
 import {
   ActiveSessionRecord,
+  CheatSheetApprovalStatus,
+  CheatSheetRequestRecord,
   subscribeSubmissions,
   subscribeAlerts,
   subscribeActiveSessions,
+  subscribeCheatSheetRequests,
   fetchSubmissionsFromServer,
   fetchAlertsFromServer,
   fetchActiveSessionsFromServer,
+  fetchCheatSheetRequestsFromServer,
   deleteSubmissionInFirestore,
   clearAllSubmissionsInFirestore,
   deleteAlertInFirestore,
@@ -33,6 +40,9 @@ import {
   kickStudentSessionInFirestore,
   deleteActiveSessionInFirestore,
   clearEndedSessionsInFirestore,
+  decideCheatSheetRequestInFirestore,
+  deleteCheatSheetRequestInFirestore,
+  clearAllCheatSheetRequestsInFirestore,
 } from '../firebase';
 
 export interface SubmissionData {
@@ -83,8 +93,10 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [submissions, setSubmissions] = useState<SubmissionData[]>([]);
   const [alerts, setAlerts] = useState<UnauthorizedAlert[]>([]);
   const [sessions, setSessions] = useState<ActiveSessionRecord[]>([]);
+  const [cheatSheetRequests, setCheatSheetRequests] = useState<CheatSheetRequestRecord[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [kickingId, setKickingId] = useState<string | null>(null);
+  const [decidingReqId, setDecidingReqId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedSub, setSelectedSub] = useState<SubmissionData | null>(null);
   const [viewingAlert, setViewingAlert] = useState<UnauthorizedAlert | null>(null);
@@ -193,15 +205,17 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     if (!isAuthorizedTeacher) return;
     setLoading(true);
     try {
-      const [subs, alts, sess] = await Promise.all([
+      const [subs, alts, sess, reqs] = await Promise.all([
         fetchSubmissionsFromServer(),
         fetchAlertsFromServer(),
         fetchActiveSessionsFromServer(),
+        fetchCheatSheetRequestsFromServer(),
       ]);
       setSubmissions(subs);
       setAlerts(alts);
       setSessions(sess);
-      showToast('최신 답안, 접속 현황, 알림을 불러왔습니다.');
+      setCheatSheetRequests(reqs);
+      showToast('최신 답안, 접속 현황, 알림, 승인 요청을 불러왔습니다.');
     } catch (err) {
       console.error('Failed to load submissions or alerts:', err);
       showToast('데이터를 불러오는 중 오류가 발생했습니다.');
@@ -239,10 +253,19 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         console.error('Active sessions listener error:', err);
       }
     );
+    const unsubRequests = subscribeCheatSheetRequests(
+      (list) => {
+        setCheatSheetRequests(list);
+      },
+      (err) => {
+        console.error('CheatSheet requests listener error:', err);
+      }
+    );
     return () => {
       unsubSubs();
       unsubAlerts();
       unsubSessions();
+      unsubRequests();
     };
   }, [currentUserEmail, isAuthorizedTeacher]);
 
@@ -344,6 +367,54 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       showToast(`종료된 접속 기록 ${ids.length}건을 정리했습니다.`);
     } catch {
       showToast('종료 기록 정리 중 오류가 발생했습니다.');
+    }
+  };
+
+  const pendingCheatSheetRequests = cheatSheetRequests.filter(
+    (r) => r.downloadStatus === 'pending' || r.previewStatus === 'pending'
+  );
+
+  const handleDecideCheatSheet = async (
+    req: CheatSheetRequestRecord,
+    updates: {
+      downloadStatus?: CheatSheetApprovalStatus;
+      previewStatus?: CheatSheetApprovalStatus;
+    },
+    successMsg: string
+  ) => {
+    setDecidingReqId(req.id);
+    try {
+      await decideCheatSheetRequestInFirestore(req.id, updates);
+      setCheatSheetRequests((prev) =>
+        prev.map((item) => (item.id === req.id ? { ...item, ...updates } : item))
+      );
+      showToast(successMsg);
+    } catch {
+      showToast('승인 상태 변경 중 오류가 발생했습니다.');
+    } finally {
+      setDecidingReqId(null);
+    }
+  };
+
+  const handleDeleteCheatSheetRequest = async (req: CheatSheetRequestRecord) => {
+    try {
+      await deleteCheatSheetRequestInFirestore(req.id);
+      setCheatSheetRequests((prev) => prev.filter((item) => item.id !== req.id));
+      showToast('요청 기록이 삭제되었습니다.');
+    } catch {
+      showToast('요청 기록 삭제 중 오류가 발생했습니다.');
+    }
+  };
+
+  const handleClearAllCheatSheetRequests = async () => {
+    if (cheatSheetRequests.length === 0) return;
+    try {
+      const ids = cheatSheetRequests.map((r) => r.id);
+      await clearAllCheatSheetRequestsInFirestore(ids);
+      setCheatSheetRequests([]);
+      showToast('벼락치기 노트 승인 요청 기록을 모두 비웠습니다.');
+    } catch {
+      showToast('요청 기록 전체 비우기 중 오류가 발생했습니다.');
     }
   };
 
@@ -566,6 +637,248 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
+          {/* CheatSheet PDF Download & Print Preview Approval Queue */}
+          <div
+            className={`p-4 border rounded-xl space-y-3 ${
+              pendingCheatSheetRequests.length > 0
+                ? 'border-amber-300 bg-amber-50/70'
+                : 'border-slate-200 bg-slate-50/60'
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0 ${
+                    pendingCheatSheetRequests.length > 0 ? 'bg-amber-600' : 'bg-slate-600'
+                  }`}
+                >
+                  <FileDown className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2 flex-wrap">
+                    <span>벼락치기 노트 PDF 다운로드 · 미리보기 승인 관리</span>
+                    {pendingCheatSheetRequests.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] bg-amber-600 text-white font-bold animate-pulse">
+                        수락 대기 {pendingCheatSheetRequests.length}건
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    학생이 <strong>PDF 다운로드</strong> 또는 <strong>미리보기 · 인쇄</strong>를 누르면 이곳에 요청이 뜹니다. 선생님이 <strong>[수락]</strong>해야만 사용할 수 있습니다.
+                  </p>
+                </div>
+              </div>
+
+              {cheatSheetRequests.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearAllCheatSheetRequests}
+                  className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg flex items-center gap-1 self-start sm:self-auto shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-slate-500" />
+                  <span>승인 기록 비우기 ({cheatSheetRequests.length})</span>
+                </button>
+              )}
+            </div>
+
+            {cheatSheetRequests.length === 0 ? (
+              <div className="p-3.5 bg-white/90 rounded-lg border border-slate-200 text-center text-xs text-slate-500">
+                현재 접수된 벼락치기 노트 다운로드 또는 미리보기 승인 요청이 없습니다.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 max-h-72 overflow-y-auto">
+                {cheatSheetRequests.map((req) => {
+                  const hasPending =
+                    req.downloadStatus === 'pending' || req.previewStatus === 'pending';
+                  const hasApproved =
+                    req.downloadStatus === 'approved' || req.previewStatus === 'approved';
+                  const busy = decidingReqId === req.id;
+
+                  return (
+                    <div
+                      key={req.id}
+                      className={`p-3.5 rounded-xl border bg-white text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs ${
+                        hasPending
+                          ? 'border-amber-400 ring-1 ring-amber-300/60'
+                          : 'border-slate-200'
+                      }`}
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                              req.isOurClass
+                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                : 'bg-red-100 text-red-700 border border-red-200'
+                            }`}
+                          >
+                            {req.isOurClass ? '우리반' : '🚨 타반'} · {req.grade}학년 {req.classNum}반
+                          </span>
+                          <span className="font-bold text-slate-900">
+                            {req.studentNumber}번 {req.studentName}
+                          </span>
+                          <span className="text-[11px] text-slate-400 font-mono">
+                            {new Date(req.requestedAt).toLocaleTimeString('ko-KR', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          {req.downloadStatus !== 'none' && (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold border ${
+                                req.downloadStatus === 'pending'
+                                  ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                  : req.downloadStatus === 'approved'
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                  : 'bg-red-100 text-red-800 border-red-200'
+                              }`}
+                            >
+                              <FileDown className="w-3 h-3" />
+                              PDF 다운로드:{' '}
+                              {req.downloadStatus === 'pending'
+                                ? '수락 대기'
+                                : req.downloadStatus === 'approved'
+                                ? '수락됨'
+                                : '거절됨'}
+                            </span>
+                          )}
+
+                          {req.previewStatus !== 'none' && (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold border ${
+                                req.previewStatus === 'pending'
+                                  ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                  : req.previewStatus === 'approved'
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                  : 'bg-red-100 text-red-800 border-red-200'
+                              }`}
+                            >
+                              <Eye className="w-3 h-3" />
+                              미리보기·인쇄:{' '}
+                              {req.previewStatus === 'pending'
+                                ? '수락 대기'
+                                : req.previewStatus === 'approved'
+                                ? '수락됨'
+                                : '거절됨'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {req.downloadStatus === 'pending' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleDecideCheatSheet(
+                                req,
+                                { downloadStatus: 'approved' },
+                                `${req.studentName} 학생의 PDF 다운로드를 수락했습니다.`
+                              )
+                            }
+                            className="px-2.5 py-1.5 text-[11px] font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors min-h-[34px] disabled:opacity-50"
+                          >
+                            PDF 수락
+                          </button>
+                        )}
+                        {req.previewStatus === 'pending' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleDecideCheatSheet(
+                                req,
+                                { previewStatus: 'approved' },
+                                `${req.studentName} 학생의 미리보기 · 인쇄를 수락했습니다.`
+                              )
+                            }
+                            className="px-2.5 py-1.5 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors min-h-[34px] disabled:opacity-50"
+                          >
+                            미리보기 수락
+                          </button>
+                        )}
+                        {(req.downloadStatus !== 'approved' || req.previewStatus !== 'approved') && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleDecideCheatSheet(
+                                req,
+                                { downloadStatus: 'approved', previewStatus: 'approved' },
+                                `${req.studentName} 학생의 PDF 다운로드와 미리보기를 모두 수락했습니다.`
+                              )
+                            }
+                            className="px-2.5 py-1.5 text-[11px] font-bold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-lg transition-colors min-h-[34px] disabled:opacity-50"
+                          >
+                            모두 수락
+                          </button>
+                        )}
+                        {hasPending && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleDecideCheatSheet(
+                                req,
+                                {
+                                  ...(req.downloadStatus === 'pending'
+                                    ? { downloadStatus: 'rejected' }
+                                    : {}),
+                                  ...(req.previewStatus === 'pending'
+                                    ? { previewStatus: 'rejected' }
+                                    : {}),
+                                },
+                                `${req.studentName} 학생의 대기 요청을 거절했습니다.`
+                              )
+                            }
+                            className="px-2.5 py-1.5 text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors min-h-[34px] disabled:opacity-50"
+                          >
+                            거절
+                          </button>
+                        )}
+                        {hasApproved && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleDecideCheatSheet(
+                                req,
+                                {
+                                  ...(req.downloadStatus === 'approved'
+                                    ? { downloadStatus: 'rejected' }
+                                    : {}),
+                                  ...(req.previewStatus === 'approved'
+                                    ? { previewStatus: 'rejected' }
+                                    : {}),
+                                },
+                                `${req.studentName} 학생의 노트 다운로드·미리보기 승인을 취소했습니다.`
+                              )
+                            }
+                            className="px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors min-h-[34px] disabled:opacity-50"
+                          >
+                            승인 취소
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCheatSheetRequest(req)}
+                          className="p-1.5 text-slate-400 hover:text-red-600 rounded hover:bg-red-50 min-h-[34px] min-w-[34px] flex items-center justify-center"
+                          title="요청 기록 삭제"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Live App Session Monitor & Remote Forced Lockout */}
           <div className="p-4 border border-indigo-200 bg-indigo-50/50 rounded-xl space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

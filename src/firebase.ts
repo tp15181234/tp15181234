@@ -686,3 +686,237 @@ export async function clearEndedSessionsInFirestore(sessionIds: string[]): Promi
     handleFirestoreError(error, OperationType.DELETE, 'active_sessions');
   }
 }
+
+// --- Cheat Sheet PDF Download & Print Preview Teacher Approval Flow ---
+
+export type CheatSheetApprovalStatus = 'none' | 'pending' | 'approved' | 'rejected';
+export type CheatSheetRequestType = 'download' | 'preview';
+
+export interface CheatSheetRequestRecord {
+  id: string;
+  sessionId: string;
+  grade: string;
+  classNum: string;
+  studentNumber: string;
+  studentName: string;
+  isOurClass: boolean;
+  downloadStatus: CheatSheetApprovalStatus;
+  previewStatus: CheatSheetApprovalStatus;
+  requestedAt: string;
+  decidedAt?: string;
+  teacherEmail: string;
+}
+
+export function makeCheatSheetRequestId(sessionId: string): string {
+  return `req-${sessionId}`.replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 85);
+}
+
+export async function requestCheatSheetPermissionInFirestore(payload: {
+  sessionId: string;
+  grade: string;
+  classNum: string;
+  studentNumber: string;
+  studentName: string;
+  requestType: CheatSheetRequestType;
+}): Promise<CheatSheetRequestRecord> {
+  const sessionId = clampStr(payload.sessionId, 80);
+  if (!sessionId) {
+    throw new Error('유효한 접속 세션 정보가 없습니다.');
+  }
+  const id = makeCheatSheetRequestId(sessionId);
+  const reqRef = doc(db, 'cheatsheet_requests', id);
+  const nowIso = new Date().toISOString();
+
+  const trimmedGrade = clampStr(payload.grade, 10, '1') || '1';
+  const trimmedClass = clampStr(payload.classNum, 10, '5') || '5';
+  const trimmedNum = clampStr(payload.studentNumber, 10, '0') || '0';
+  const trimmedName = clampStr(payload.studentName, 40, '학생') || '학생';
+  const isOurClass = isAuthorized1Class5(trimmedGrade, trimmedClass, trimmedName);
+
+  try {
+    let existingSnap = null;
+    try {
+      existingSnap = await getDocFromServer(reqRef);
+    } catch {
+      existingSnap = null;
+    }
+
+    if (existingSnap && existingSnap.exists()) {
+      const prev = existingSnap.data() as CheatSheetRequestRecord;
+      const nextDownloadStatus: CheatSheetApprovalStatus =
+        payload.requestType === 'download'
+          ? prev.downloadStatus === 'approved'
+            ? 'approved'
+            : 'pending'
+          : prev.downloadStatus || 'none';
+      const nextPreviewStatus: CheatSheetApprovalStatus =
+        payload.requestType === 'preview'
+          ? prev.previewStatus === 'approved'
+            ? 'approved'
+            : 'pending'
+          : prev.previewStatus || 'none';
+
+      await updateDoc(reqRef, {
+        downloadStatus: nextDownloadStatus,
+        previewStatus: nextPreviewStatus,
+        requestedAt: nowIso,
+        updatedAt: serverTimestamp(),
+      });
+
+      return {
+        ...prev,
+        downloadStatus: nextDownloadStatus,
+        previewStatus: nextPreviewStatus,
+        requestedAt: nowIso,
+      };
+    } else {
+      const downloadStatus: CheatSheetApprovalStatus =
+        payload.requestType === 'download' ? 'pending' : 'none';
+      const previewStatus: CheatSheetApprovalStatus =
+        payload.requestType === 'preview' ? 'pending' : 'none';
+
+      const docData = {
+        id,
+        sessionId,
+        grade: trimmedGrade,
+        classNum: trimmedClass,
+        studentNumber: trimmedNum,
+        studentName: trimmedName,
+        isOurClass,
+        downloadStatus,
+        previewStatus,
+        requestedAt: nowIso,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        teacherEmail: TEACHER_EMAIL,
+      };
+
+      await setDoc(reqRef, docData);
+      return {
+        id,
+        sessionId,
+        grade: trimmedGrade,
+        classNum: trimmedClass,
+        studentNumber: trimmedNum,
+        studentName: trimmedName,
+        isOurClass,
+        downloadStatus,
+        previewStatus,
+        requestedAt: nowIso,
+        teacherEmail: TEACHER_EMAIL,
+      };
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `cheatsheet_requests/${id}`);
+  }
+}
+
+export function subscribeSingleCheatSheetRequest(
+  sessionId: string,
+  onData: (req: CheatSheetRequestRecord | null) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const id = makeCheatSheetRequestId(sessionId);
+  return onSnapshot(
+    doc(db, 'cheatsheet_requests', id),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onData(null);
+        return;
+      }
+      onData(snapshot.data() as CheatSheetRequestRecord);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, `cheatsheet_requests/${id}`);
+      } catch (e: any) {
+        if (onError) onError(e);
+      }
+    }
+  );
+}
+
+export function subscribeCheatSheetRequests(
+  onData: (items: CheatSheetRequestRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'cheatsheet_requests'),
+    where('teacherEmail', '==', TEACHER_EMAIL)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => d.data() as CheatSheetRequestRecord);
+      list.sort((a, b) => String(b.requestedAt || '').localeCompare(String(a.requestedAt || '')));
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'cheatsheet_requests');
+      } catch (e: any) {
+        if (onError) onError(e);
+      }
+    }
+  );
+}
+
+export async function fetchCheatSheetRequestsFromServer(): Promise<CheatSheetRequestRecord[]> {
+  try {
+    const q = query(
+      collection(db, 'cheatsheet_requests'),
+      where('teacherEmail', '==', TEACHER_EMAIL)
+    );
+    const snapshot = await getDocsFromServer(q);
+    const list = snapshot.docs.map((d) => d.data() as CheatSheetRequestRecord);
+    list.sort((a, b) => String(b.requestedAt || '').localeCompare(String(a.requestedAt || '')));
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'cheatsheet_requests');
+  }
+}
+
+export async function decideCheatSheetRequestInFirestore(
+  requestId: string,
+  updates: {
+    downloadStatus?: CheatSheetApprovalStatus;
+    previewStatus?: CheatSheetApprovalStatus;
+  }
+): Promise<void> {
+  try {
+    const payload: Record<string, unknown> = {
+      decidedAt: new Date().toISOString(),
+      updatedAt: serverTimestamp(),
+    };
+    if (updates.downloadStatus) payload.downloadStatus = updates.downloadStatus;
+    if (updates.previewStatus) payload.previewStatus = updates.previewStatus;
+    await updateDoc(doc(db, 'cheatsheet_requests', requestId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `cheatsheet_requests/${requestId}`);
+  }
+}
+
+export async function deleteCheatSheetRequestInFirestore(requestId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'cheatsheet_requests', requestId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `cheatsheet_requests/${requestId}`);
+  }
+}
+
+export async function clearAllCheatSheetRequestsInFirestore(requestIds: string[]): Promise<void> {
+  try {
+    const chunkSize = 400;
+    for (let i = 0; i < requestIds.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      const chunk = requestIds.slice(i, i + chunkSize);
+      for (const id of chunk) {
+        batch.delete(doc(db, 'cheatsheet_requests', id));
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'cheatsheet_requests');
+  }
+}
+

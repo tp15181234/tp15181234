@@ -10,7 +10,6 @@ import { CheatSheet } from './components/CheatSheet';
 import { NeuralNetworkLab } from './components/NeuralNetworkLab';
 import { AiFoundationLab } from './components/AiFoundationLab';
 import { ModelCompareMnistLab } from './components/ModelCompareMnistLab';
-import { PrintExamModal } from './components/PrintExamModal';
 import { AccessLock, StudentAuthInfo } from './components/AccessLock';
 import { TeacherDashboard } from './components/TeacherDashboard';
 import { GoogleAuthModal, GoogleUser, TEACHER_EMAIL } from './components/GoogleAuthModal';
@@ -18,6 +17,7 @@ import {
   auth,
   subscribeSubmissions,
   subscribeAlerts,
+  subscribeCheatSheetRequests,
   subscribeSingleSession,
   updateActiveSessionHeartbeatInFirestore,
   markSessionLeftInFirestore,
@@ -81,16 +81,17 @@ export default function App() {
 
   const [currentTab, setCurrentTab] = useState<string>('exam');
   const [selectedTopicFilter, setSelectedTopicFilter] = useState<TopicType | 'all'>('all');
-  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [isTeacherModalOpen, setIsTeacherModalOpen] = useState(false);
   const [submissionCount, setSubmissionCount] = useState(0);
   const [alertCount, setAlertCount] = useState(0);
+  const [pendingRequestCount, setPendingRequestCount] = useState(0);
 
-  // Real-time Cloud Firestore submission & entry alert counts strictly for authenticated teacher
+  // Real-time Cloud Firestore submission, alert & cheat-sheet approval request counts strictly for authenticated teacher
   useEffect(() => {
     if (!isUnlocked || !isTeacher || !isAuthReady) {
       setSubmissionCount(0);
       setAlertCount(0);
+      setPendingRequestCount(0);
       if (!isTeacher) {
         setIsTeacherModalOpen(false);
       }
@@ -115,9 +116,22 @@ export default function App() {
       }
     );
 
+    const unsubscribeRequests = subscribeCheatSheetRequests(
+      (list) => {
+        const pending = list.filter(
+          (r) => r.downloadStatus === 'pending' || r.previewStatus === 'pending'
+        ).length;
+        setPendingRequestCount(pending);
+      },
+      (err) => {
+        console.warn('CheatSheet request count listener note:', err.message);
+      }
+    );
+
     return () => {
       unsubscribeSubs();
       unsubscribeAlerts();
+      unsubscribeRequests();
     };
   }, [isUnlocked, isTeacher, isAuthReady]);
 
@@ -131,7 +145,6 @@ export default function App() {
       (session) => {
         if (session && session.status === 'kicked') {
           setIsTeacherModalOpen(false);
-          setIsPrintModalOpen(false);
           setIsAuthModalOpen(false);
           setActiveSessionId(null);
           setIsUnlocked(false);
@@ -227,7 +240,6 @@ export default function App() {
         onSelectTab={(tab) => {
           setCurrentTab(tab);
         }}
-        onOpenPrint={() => setIsPrintModalOpen(true)}
         onOpenTeacher={() => {
           if (isTeacher) {
             setIsTeacherModalOpen(true);
@@ -241,14 +253,11 @@ export default function App() {
         onLogout={handleLogout}
         submissionCount={submissionCount}
         alertCount={alertCount}
+        pendingRequestCount={pendingRequestCount}
       />
 
       {/* Main Content Viewport */}
-      <main
-        className={`flex-1 max-w-7xl w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 sm:space-y-5 overflow-x-hidden ${
-          isPrintModalOpen ? 'print:hidden' : ''
-        }`}
-      >
+      <main className="flex-1 max-w-7xl w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 sm:space-y-5 overflow-x-hidden">
         {/* Hero Banner Area for 1학년 5반 */}
         {currentTab === 'exam' && (
           <div className="rounded-2xl bg-slate-900 text-white border border-slate-800 p-4 sm:p-6 shadow-md space-y-4">
@@ -394,7 +403,13 @@ export default function App() {
 
         {currentTab === 'sandbox' && <PythonSandbox />}
 
-        {currentTab === 'cheatsheet' && <CheatSheet />}
+        {currentTab === 'cheatsheet' && (
+          <CheatSheet
+            sessionId={activeSessionId}
+            studentInfo={studentInfo}
+            isTeacher={isTeacher}
+          />
+        )}
 
         {currentTab === 'ann' && (
           <NeuralNetworkLab
@@ -429,14 +444,6 @@ export default function App() {
           </div>
         </div>
       </footer>
-
-      {/* Printable Exam Paper Modal */}
-      {isPrintModalOpen && (
-        <PrintExamModal
-          questions={INITIAL_QUESTIONS}
-          onClose={() => setIsPrintModalOpen(false)}
-        />
-      )}
 
       {/* Teacher Submissions Board Modal (Strictly for tp15181234@gmail.com) */}
       {isTeacher && isTeacherModalOpen && (

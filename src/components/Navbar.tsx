@@ -1,11 +1,10 @@
 import React from 'react';
-import { Printer, UserCheck, Lock, LogIn, LogOut, Shield } from 'lucide-react';
+import { UserCheck, Lock, LogOut } from 'lucide-react';
 import { GoogleUser, TEACHER_EMAIL } from './GoogleAuthModal';
 
 interface NavbarProps {
   currentTab: string;
   onSelectTab: (tab: string) => void;
-  onOpenPrint: () => void;
   onOpenTeacher: () => void;
   onLock: () => void;
   currentUser: GoogleUser | null;
@@ -13,12 +12,12 @@ interface NavbarProps {
   onLogout: () => void;
   submissionCount?: number;
   alertCount?: number;
+  pendingRequestCount?: number;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentTab,
   onSelectTab,
-  onOpenPrint,
   onOpenTeacher,
   onLock,
   currentUser,
@@ -26,8 +25,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLogout,
   submissionCount = 0,
   alertCount = 0,
+  pendingRequestCount = 0,
 }) => {
-  const totalBadgeCount = submissionCount + alertCount;
+  const totalBadgeCount = submissionCount + alertCount + pendingRequestCount;
   const isTeacher = Boolean(
     currentUser && currentUser.email.trim().toLowerCase() === TEACHER_EMAIL.toLowerCase()
   );
@@ -92,12 +92,25 @@ export const Navbar: React.FC<NavbarProps> = ({
           {isTeacher && (
             <button
               onClick={onOpenTeacher}
-              title={`선생님 답안 확인 대시보드 (제출 ${submissionCount}건 · 접속/경고 알림 ${alertCount}건)`}
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-300 rounded-lg hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0 min-h-[36px] shadow-2xs animate-fade-in"
+              title={`선생님 확인 대시보드 (제출 ${submissionCount}건 · 접속/경고 알림 ${alertCount}건 · 노트 승인 대기 ${pendingRequestCount}건)`}
+              className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[36px] shadow-2xs animate-fade-in border ${
+                pendingRequestCount > 0
+                  ? 'text-amber-900 bg-amber-50 border-amber-400 hover:bg-amber-100'
+                  : 'text-blue-700 bg-blue-50 border-blue-300 hover:bg-blue-100'
+              }`}
             >
-              <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
+              <UserCheck
+                className={`w-4 h-4 shrink-0 ${
+                  pendingRequestCount > 0 ? 'text-amber-600' : 'text-blue-600'
+                }`}
+              />
               <span className="hidden sm:inline">선생님 확인</span>
-              {totalBadgeCount > 0 && (
+              {pendingRequestCount > 0 && (
+                <span className="px-1.5 py-0.2 bg-amber-600 text-white rounded-full font-mono text-[10px] font-bold animate-pulse">
+                  요청 {pendingRequestCount}
+                </span>
+              )}
+              {totalBadgeCount > 0 && pendingRequestCount === 0 && (
                 <span className="px-1.5 py-0.2 bg-blue-600 text-white rounded-full font-mono text-[10px] font-bold">
                   {totalBadgeCount}
                 </span>
@@ -155,16 +168,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span>구글 로그인</span>
             </button>
           )}
-
-          {/* Print button */}
-          <button
-            onClick={onOpenPrint}
-            title="시험지 A4 인쇄"
-            className="inline-flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 min-h-[36px] min-w-[36px] justify-center"
-          >
-            <Printer className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <span className="hidden md:inline">시험지 인쇄</span>
-          </button>
 
           {/* Access Lock button */}
           <button

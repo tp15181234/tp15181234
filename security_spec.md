@@ -22,6 +22,13 @@
   - On `update`: teacher may kick/update any valid field; student may ONLY update `['status', 'currentTab', 'lastActiveAt', 'updatedAt']` to `'active'` or `'left'` and NEVER if `existing().status == 'kicked'`.
   - `list` and `delete` are strictly restricted to the verified teacher.
 
+- `cheatsheet_requests/{requestId}`:
+  - Must have ID `req-{sessionId}` matching `^req-sess-[a-zA-Z0-9_\-]+$` (`20..85` chars).
+  - Must reference an existing parent document in `active_sessions/{sessionId}` on `create`.
+  - `downloadStatus` and `previewStatus` MUST each be one of `'none'`, `'pending'`, `'approved'`, `'rejected'`.
+  - On `create`: student can ONLY set `'pending'` or `'none'` (at least one `'pending'`), never `'approved'` or `'rejected'`, and `decidedAt` MUST NOT be present; `createdAt == request.time`, `updatedAt == request.time`.
+  - On `update`: student may ONLY update `['downloadStatus', 'previewStatus', 'requestedAt', 'updatedAt']` and can NEVER set `'approved'` or `'rejected'` (only keep existing or transition non-approved to `'pending'`). ONLY verified teacher (`tp15181234@gmail.com`, `email_verified == true`) may approve/reject, list all requests, or delete.
+
 ## 2. Adversarial "Dirty Dozen" Payloads (Expected: PERMISSION_DENIED)
 1. **Unauthenticated List Submissions**: `getDocs(collection(db, 'submissions'))` without teacher Google auth -> DENIED.
 2. **Non-Teacher Authenticated Read**: `getDocs(collection(db, 'submissions'))` signed in as `student@gmail.com` -> DENIED.
@@ -34,5 +41,6 @@
 9. **Spoofed Client Timestamp**: `createdAt` set to a past `Timestamp` instead of `serverTimestamp()` -> DENIED (`createdAt == request.time`).
 10. **Score Out of Bounds**: `score: 9999` or `score: -10` -> DENIED (`score >= 0 && score <= 100`).
 11. **Target Teacher Hijack**: `targetTeacherEmail: 'attacker@evil.com'` -> DENIED.
-12. **Unauthenticated Read of Alerts / Session List**: `getDocs(collection(db, 'unauthorized_alerts'))` or `getDocs(collection(db, 'active_sessions'))` by anyone other than verified teacher -> DENIED.
+12. **Unauthenticated Read of Alerts / Session List / Request List**: `getDocs` on `unauthorized_alerts`, `active_sessions`, or `cheatsheet_requests` by anyone other than verified teacher -> DENIED.
 13. **Kicked Student Self-Unkick Attempt**: Student trying `updateDoc(sessionRef, { status: 'active' })` after `existing().status == 'kicked'` -> DENIED.
+14. **Student Self-Approval Escalation**: Student creating or updating `cheatsheet_requests/{id}` with `downloadStatus: 'approved'` or `previewStatus: 'approved'` -> DENIED.

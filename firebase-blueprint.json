@@ -286,6 +286,107 @@
         "updatedAt",
         "teacherEmail"
       ]
+    },
+    "CheatSheetRequest": {
+      "title": "CheatSheetRequest",
+      "description": "Student permission request for downloading PDF or viewing print preview of the cheat sheet, approved/rejected by the teacher.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique request identifier tied to active session (req-sess-*)",
+          "minLength": 20,
+          "maxLength": 85,
+          "pattern": "^req-sess-[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "Parent ActiveSession document ID",
+          "minLength": 16,
+          "maxLength": 80,
+          "pattern": "^sess-[a-zA-Z0-9_\\-]+$"
+        },
+        "grade": {
+          "type": "string",
+          "description": "Student grade level",
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "classNum": {
+          "type": "string",
+          "description": "Student class number",
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "studentNumber": {
+          "type": "string",
+          "description": "Student attendance number",
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Student full name",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isOurClass": {
+          "type": "boolean",
+          "description": "True if verified 1-5 roster student"
+        },
+        "downloadStatus": {
+          "type": "string",
+          "description": "Approval state for PDF download",
+          "enum": ["none", "pending", "approved", "rejected"],
+          "maxLength": 16
+        },
+        "previewStatus": {
+          "type": "string",
+          "description": "Approval state for preview & print modal",
+          "enum": ["none", "pending", "approved", "rejected"],
+          "maxLength": 16
+        },
+        "requestedAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp string of latest request",
+          "maxLength": 40
+        },
+        "decidedAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp string when teacher decided",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        },
+        "teacherEmail": {
+          "type": "string",
+          "description": "Teacher administrator email",
+          "maxLength": 60
+        }
+      },
+      "required": [
+        "id",
+        "sessionId",
+        "grade",
+        "classNum",
+        "studentNumber",
+        "studentName",
+        "isOurClass",
+        "downloadStatus",
+        "previewStatus",
+        "requestedAt",
+        "createdAt",
+        "updatedAt",
+        "teacherEmail"
+      ]
     }
   },
   "firestore": {
@@ -306,6 +407,12 @@
         "$ref": "#/entities/ActiveSession"
       },
       "description": "Live student sessions monitored in real time by the teacher with forced kick capability."
+    },
+    "/cheatsheet_requests/{requestId}": {
+      "schema": {
+        "$ref": "#/entities/CheatSheetRequest"
+      },
+      "description": "Teacher-approved permissions for cheat sheet PDF download and print preview per student session."
     }
   }
 }
